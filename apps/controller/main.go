@@ -207,7 +207,7 @@ func (s *Store) servicesHandler(w http.ResponseWriter, r *http.Request) {
 		CertEmail  string `json:"cert_email"`
 		Public     bool   `json:"public"`
 	}
-	if err := decode(r, &in); err != nil || in.Name == "" || in.Hostname == "" || in.TargetPort < 1 || in.TargetPort > 65535 {
+	if err := decode(r, &in); err != nil || in.Name == "" || in.Hostname == "" {
 		writeJSON(w, 400, map[string]string{"error": "invalid_service"})
 		return
 	}
