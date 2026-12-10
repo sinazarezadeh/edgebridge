@@ -41,7 +41,7 @@ or runtime observation exists; `PENDING` must not be described as complete.
 - [ ] QEMU VM end-to-end publish test on a real VM
 - [ ] Agent mTLS enrollment/renewal test through the deployed Controller
 - [ ] Multi-node inventory and failover test
-- [ ] Oldest target Proxmox CPU/Rathole binary test
+- [x] Oldest target Proxmox CPU/Rathole binary test (Intel Atom D525, live Agent and Rathole)
 
 ## Rathole and networking
 
