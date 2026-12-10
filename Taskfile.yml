@@ -1,0 +1,15 @@
+version: '3'
+tasks:
+  test:
+    cmds: [go test ./...]
+  test-race:
+    env: {GOAMD64: v1}
+    cmds: [go test -race ./...]
+  vet:
+    cmds: [go vet ./...]
+  web-build:
+    dir: apps/web
+    cmds: [npm ci --no-audit --no-fund, npm run build]
+  build-agent:
+    env: {GOOS: linux, GOARCH: amd64, GOAMD64: v1}
+    cmds: [go build -trimpath -ldflags "-s -w" -o dist/edgebridge-agent ./apps/agent]

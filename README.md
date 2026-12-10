@@ -1,0 +1,78 @@
+# EdgeBridge
+
+Open-source Proxmox VM/LXC service publishing through a VPS tunnel, with a
+Proxmox-panel bridge, DNS automation, selectable ports, and encrypted tunnel
+transport.
+
+## Product architecture
+
+EdgeBridge has three parts:
+
+1. The Controller, normally on the Proxmox-side network, reads VM/LXC inventory
+   through the official Proxmox API and exposes the embedded management UI.
+2. The Proxmox UI bridge adds an EdgeBridge button to the native PVE web panel.
+   It opens the Controller UI in the same operational workflow; it does not
+   patch Proxmox API or storage internals.
+3. The VPS installer runs Rathole Server beside the existing Nginx/Caddy. Each
+   selected VM/CT is represented by a separate tunnel service and can use a
+   different public input port and guest output port.
+
+## Fast installation
+
+On the VPS (Nginx on 80/443 is left running):
+
+```sh
+sudo sh deploy/vps/install.sh 203.0.113.10 'replace-with-a-long-random-token'
+```
+
+On the Proxmox node, after cloning this repository:
+
+```sh
+sudo sh deploy/proxmox/install.sh http://127.0.0.1:8080
+```
+
+Then start the Controller with PostgreSQL and open the native Proxmox panel.
+The EdgeBridge button appears in the lower-right corner. For a remote
+Controller, pass its HTTPS URL to the Proxmox installer.
+
+The complete production checklist is in [the installation guide](docs/deployment/install.md).
+
+## Run locally
+
+```powershell
+go test ./...
+go run ./apps/controller
+```
+
+Open http://localhost:8080. The controller starts with an in-memory store for local development. PostgreSQL is included in `deploy/compose/docker-compose.yml` and the schema is in `apps/controller/migrations`.
+
+For a protected local instance, set `EDGE_API_TOKEN`, `EDGE_ADMIN_USER`, and `EDGE_ADMIN_PASSWORD`. The login endpoint returns the configured bearer token; all API endpoints except health and login then require it. Compose sets `EDGE_DATABASE_URL` and uses PostgreSQL automatically.
+
+For mTLS, configure `EDGE_TLS_CERT_FILE`, `EDGE_TLS_KEY_FILE`, and `EDGE_TLS_CA_FILE` on the Controller. Configure the matching CA and client certificate files on the Agent with `EDGE_TLS_CA_FILE`, `EDGE_TLS_CLIENT_CERT_FILE`, and `EDGE_TLS_CLIENT_KEY_FILE`.
+
+When `EDGE_AGENT_ENROLL_TOKEN` is set, the Agent enrolls automatically if its certificate is missing or has less than 24 hours remaining, then checks for renewal every six hours.
+
+Cloudflare must use a zone-scoped token with `Zone:Read` and `DNS:Edit` only; see [the token guide](docs/deployment/cloudflare-token.md). Proxmox is integrated through its official API and no Proxmox files are patched.
+
+## Layout
+
+- `apps/controller`: REST API and reconciliation core
+- `apps/agent`: node agent heartbeat client
+- `apps/web`: React + TypeScript UI source, with a dependency-free fallback served by the controller
+- `docs/api/openapi.yaml`: API contract
+- `deploy/compose`: local infrastructure
+
+The Docker Controller image builds the React frontend and serves its production output. Local `go run` uses the dependency-free fallback in `apps/web/public`.
+
+Compose leaves external publishing providers disabled by default, so local Publish smoke tests use the development pipeline. Set `EDGE_RUNTIME_DIR`, Cloudflare credentials, Rathole and Caddy settings explicitly when enabling real publication.
+
+The service form supports VM/CT selection, `in_port` (public input), `out_port`
+(guest output), tunnel encryption, ACME TLS, and wildcard TLS intent. A
+production ACME deployment must provide a DNS-01-capable certificate provider
+and keep private keys on the VPS; never commit them to this repository.
+
+## Security baseline
+
+The API is intentionally local-development friendly. Before production use,
+enable mTLS for agents, use PostgreSQL, configure authentication/RBAC, rotate
+all bootstrap tokens, and provide real Proxmox, DNS, tunnel and proxy adapters.

@@ -1,0 +1,41 @@
+# MVP implementation status
+
+Implemented in this repository:
+
+- Go Controller process with versioned service and agent endpoints.
+- Service lifecycle states: Draft, Provisioning, Active, Suspended and Deleted.
+- Idempotent-shaped lifecycle boundary and asynchronous reconciliation hook.
+- Development web panel for creating, listing and publishing services.
+- Agent heartbeat client.
+- Repository and external-provider ports for PostgreSQL, Proxmox, Cloudflare, Rathole and Caddy adapters.
+- PostgreSQL schema migration and Docker Compose development environment.
+- OpenAPI starter contract and automated controller tests.
+- Optional bearer-token authentication and administrator login endpoint.
+- PostgreSQL repository selected through `EDGE_DATABASE_URL`, with startup schema creation.
+- Proxmox REST inventory adapter and `/api/v1/inventory` endpoint.
+- Best-effort Guest IP discovery through QEMU Guest Agent and LXC interfaces.
+- Hardened systemd unit for Agent restart recovery.
+- Optional HTTPS with mutual TLS verification for Controller-Agent transport.
+- CSR-based Agent enrollment with 90-day client certificates.
+- Agent-side certificate renewal before expiry with six-hour rotation checks.
+- Token-based RBAC for Admin, Operator and Viewer roles.
+- Architecture decisions documenting official Proxmox API use, scoped Cloudflare DNS permissions and Rathole subsystem isolation.
+- Legacy CPU build/test matrix and GOAMD64=v1 build script.
+- React + TypeScript frontend with Vite production build and Docker integration.
+- GitHub Actions CI for Go race tests, vet, GOAMD64=v1 baseline and frontend build.
+- Makefile and Taskfile developer commands aligned with CI.
+- Compose PostgreSQL healthcheck and shared runtime volume for generated proxy/tunnel configuration.
+- PostgreSQL-backed Job repository for publish status recovery after restart.
+- Validated Caddy route and Rathole route configuration generators.
+- Cloudflare DNS A-record adapter with update and ownership-safe delete operations.
+- Publish pipeline with ordered tunnel/proxy/DNS stages, job tracking and rollback on failure.
+- Caddy aggregate configuration with direct reload and one shared supervised process.
+- Rathole Client configuration and direct process supervision.
+
+Production gates still required before public deployment:
+
+- Authentication, RBAC, encrypted secret storage and automated mTLS enrollment/rotation.
+- Proxmox guest IP discovery and port reachability checks.
+- Production E2E validation against a real Proxmox environment.
+- Rathole process manager, Caddy configuration manager and Cloudflare DNS adapter.
+- Durable jobs, retry/rollback, metrics and end-to-end tests on QEMU and LXC.

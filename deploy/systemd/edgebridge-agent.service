@@ -1,0 +1,20 @@
+[Unit]
+Description=EdgeBridge Node Agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+EnvironmentFile=-/etc/edgebridge/agent.env
+ExecStart=/usr/local/bin/edgebridge-agent
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/edgebridge /run/edgebridge
+
+[Install]
+WantedBy=multi-user.target

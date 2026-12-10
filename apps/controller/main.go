@@ -1,0 +1,771 @@
+package main
+
+import (
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	cloudflare "github.com/edgebridge/edgebridge/integrations/cloudflare"
+)
+
+type ServiceStatus string
+
+const (
+	Draft        ServiceStatus = "Draft"
+	Validating   ServiceStatus = "Validating"
+	Provisioning ServiceStatus = "Provisioning"
+	Active       ServiceStatus = "Active"
+	Degraded     ServiceStatus = "Degraded"
+	Suspended    ServiceStatus = "Suspended"
+	Failed       ServiceStatus = "Failed"
+	Deleted      ServiceStatus = "Deleted"
+)
+
+type Service struct {
+	ID         string        `json:"id"`
+	Name       string        `json:"name"`
+	NodeID     string        `json:"node_id,omitempty"`
+	GuestID    string        `json:"guest_id"`
+	TargetIP   string        `json:"target_ip"`
+	Hostname   string        `json:"hostname"`
+	TargetPort int           `json:"target_port"`
+	InPort     int           `json:"in_port,omitempty"`
+	OutPort    int           `json:"out_port,omitempty"`
+	Protocol   string        `json:"protocol"`
+	TLS        bool          `json:"tls"`
+	TunnelTLS  bool          `json:"tunnel_tls"`
+	TLSMode    string        `json:"tls_mode,omitempty"`
+	CertEmail  string        `json:"cert_email,omitempty"`
+	Public     bool          `json:"public"`
+	Status     ServiceStatus `json:"status"`
+	Error      string        `json:"error,omitempty"`
+	CreatedAt  time.Time     `json:"created_at"`
+	UpdatedAt  time.Time     `json:"updated_at"`
+}
+type Agent struct {
+	ID            string    `json:"id"`
+	NodeID        string    `json:"node_id"`
+	Version       string    `json:"version"`
+	Status        string    `json:"status"`
+	LastHeartbeat time.Time `json:"last_heartbeat"`
+}
+type Job struct {
+	ID         string     `json:"id"`
+	ServiceID  string     `json:"service_id"`
+	Type       string     `json:"type"`
+	Status     string     `json:"status"`
+	Error      string     `json:"error,omitempty"`
+	StartedAt  time.Time  `json:"started_at"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+}
+type AuditLog struct {
+	ID           int64          `json:"id"`
+	ActorID      string         `json:"actor_id,omitempty"`
+	Action       string         `json:"action"`
+	ResourceType string         `json:"resource_type"`
+	ResourceID   string         `json:"resource_id"`
+	Metadata     map[string]any `json:"metadata,omitempty"`
+	CreatedAt    time.Time      `json:"created_at"`
+}
+type Store struct {
+	sync.RWMutex
+	services    map[string]Service
+	agents      map[string]Agent
+	next        int
+	repo        ServiceRepository
+	proxmox     ProxmoxClient
+	provisioner Provisioner
+	jobs        map[string]Job
+	jobNext     int
+	audits      []AuditLog
+}
+
+func (s *Store) audit(action, resourceType, resourceID string, metadata map[string]any) {
+	a := AuditLog{Action: action, ResourceType: resourceType, ResourceID: resourceID, Metadata: metadata, CreatedAt: time.Now().UTC()}
+	s.Lock()
+	s.audits = append(s.audits, a)
+	s.Unlock()
+	if r, ok := s.repo.(AuditRepository); ok {
+		_ = r.SaveAuditLog(a)
+	}
+}
+func (s *Store) auditHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, 405, map[string]string{"error": "method_not_allowed"})
+		return
+	}
+	if ar, ok := s.repo.(AuditRepository); ok {
+		out, err := ar.ListAuditLogs()
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": "storage_error"})
+			return
+		}
+		writeJSON(w, 200, out)
+		return
+	}
+	s.RLock()
+	out := append([]AuditLog(nil), s.audits...)
+	s.RUnlock()
+	writeJSON(w, 200, out)
+}
+
+func (s *Store) inventoryHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method_not_allowed"})
+		return
+	}
+	if s.proxmox == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "proxmox_not_configured"})
+		return
+	}
+	nodes, err := s.proxmox.ListNodes()
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "proxmox_unavailable"})
+		return
+	}
+	type nodeInventory struct {
+		Node   Node    `json:"node"`
+		Guests []Guest `json:"guests"`
+	}
+	out := make([]nodeInventory, 0, len(nodes))
+	for _, n := range nodes {
+		guests, e := s.proxmox.ListGuests(n.ID)
+		if e != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "proxmox_unavailable"})
+			return
+		}
+		out = append(out, nodeInventory{Node: n, Guests: guests})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func NewStore() *Store {
+	return &Store{services: map[string]Service{}, agents: map[string]Agent{}, jobs: map[string]Job{}, provisioner: noopPipeline{}}
+}
+func (s *Store) id() string {
+	s.Lock()
+	defer s.Unlock()
+	s.next++
+	return "svc-" + time.Now().Format("20060102150405") + "-" + string(rune('a'+s.next))
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+func decode(r *http.Request, v any) error { return json.NewDecoder(r.Body).Decode(v) }
+
+func (s *Store) servicesHandler(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/api/v1/services" && r.URL.Path != "/api/v1/services/" {
+		s.serviceDetail(w, r)
+		return
+	}
+	if r.Method == http.MethodGet {
+		if s.repo != nil {
+			out, err := s.repo.ListServices()
+			if err != nil {
+				writeJSON(w, 500, map[string]string{"error": "storage_error"})
+				return
+			}
+			writeJSON(w, 200, out)
+			return
+		}
+		s.RLock()
+		out := make([]Service, 0, len(s.services))
+		for _, x := range s.services {
+			out = append(out, x)
+		}
+		s.RUnlock()
+		writeJSON(w, 200, out)
+		return
+	}
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]string{"error": "method_not_allowed"})
+		return
+	}
+	var in struct {
+		Name       string `json:"name"`
+		NodeID     string `json:"node_id"`
+		GuestID    string `json:"guest_id"`
+		TargetIP   string `json:"target_ip"`
+		Hostname   string `json:"hostname"`
+		Protocol   string `json:"protocol"`
+		TargetPort int    `json:"target_port"`
+		InPort     int    `json:"in_port"`
+		OutPort    int    `json:"out_port"`
+		TLS        bool   `json:"tls"`
+		TunnelTLS  bool   `json:"tunnel_tls"`
+		TLSMode    string `json:"tls_mode"`
+		CertEmail  string `json:"cert_email"`
+		Public     bool   `json:"public"`
+	}
+	if err := decode(r, &in); err != nil || in.Name == "" || in.Hostname == "" || in.TargetPort < 1 || in.TargetPort > 65535 {
+		writeJSON(w, 400, map[string]string{"error": "invalid_service"})
+		return
+	}
+	now := time.Now().UTC()
+	if in.OutPort > 0 {
+		in.TargetPort = in.OutPort
+	}
+	if in.TargetPort == 0 {
+		in.TargetPort = 80
+	}
+	if in.InPort < 0 || in.InPort > 65535 || in.TargetPort < 1 || in.TargetPort > 65535 {
+		writeJSON(w, 400, map[string]string{"error": "invalid_port"})
+		return
+	}
+	svc := Service{ID: s.id(), Name: in.Name, NodeID: in.NodeID, GuestID: in.GuestID, TargetIP: in.TargetIP, Hostname: in.Hostname, TargetPort: in.TargetPort, OutPort: in.TargetPort, InPort: in.InPort, Protocol: in.Protocol, TLS: in.TLS, TunnelTLS: in.TunnelTLS, TLSMode: in.TLSMode, CertEmail: in.CertEmail, Public: in.Public, Status: Draft, CreatedAt: now, UpdatedAt: now}
+	s.Lock()
+	s.services[svc.ID] = svc
+	s.Unlock()
+	s.audit("service.created", "service", svc.ID, map[string]any{"hostname": svc.Hostname})
+	if s.repo != nil {
+		if err := s.repo.SaveService(svc); err != nil {
+			writeJSON(w, 500, map[string]string{"error": "storage_error"})
+			return
+		}
+	}
+	writeJSON(w, 201, svc)
+}
+
+func (s *Store) serviceDetail(w http.ResponseWriter, r *http.Request) {
+	tail := strings.TrimPrefix(r.URL.Path, "/api/v1/services/")
+	parts := strings.Split(strings.Trim(tail, "/"), "/")
+	if len(parts) == 0 || parts[0] == "" {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not_found"})
+		return
+	}
+	id := parts[0]
+	action := ""
+	if len(parts) > 1 {
+		action = parts[1]
+	}
+	var svc Service
+	var ok bool
+	var lookupErr error
+	if s.repo != nil {
+		svc, lookupErr = s.repo.GetService(id)
+		ok = lookupErr == nil
+	} else {
+		s.Lock()
+		svc, ok = s.services[id]
+		s.Unlock()
+	}
+	if !ok {
+		writeJSON(w, 404, map[string]string{"error": "not_found"})
+		return
+	}
+	if r.Method == http.MethodPost && action == "validate" {
+		if err := s.provisioner.Validate(svc); err != nil {
+			writeJSON(w, 200, map[string]any{"valid": false, "error": err.Error(), "status": svc.Status})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"valid": true, "status": svc.Status})
+		return
+	}
+	if r.Method == http.MethodDelete {
+		svc.Status = Deleted
+		svc.UpdatedAt = time.Now().UTC()
+		if s.provisioner != nil {
+			_ = s.provisioner.Delete(svc)
+		}
+		if s.repo != nil {
+			lookupErr = s.repo.DeleteService(id)
+		} else {
+			s.Lock()
+			s.services[id] = svc
+			s.Unlock()
+		}
+		if lookupErr != nil {
+			writeJSON(w, 500, map[string]string{"error": "storage_error"})
+			return
+		}
+		writeJSON(w, 200, svc)
+		s.audit("service.deleted", "service", id, nil)
+		return
+	}
+	if r.Method == http.MethodPost && action == "publish" {
+		svc.Status = Provisioning
+		svc.UpdatedAt = time.Now().UTC()
+		if s.repo != nil {
+			lookupErr = s.repo.SaveService(svc)
+		} else {
+			s.Lock()
+			s.services[id] = svc
+			s.Unlock()
+		}
+		if lookupErr != nil {
+			writeJSON(w, 500, map[string]string{"error": "storage_error"})
+			return
+		}
+		s.queueJob(id)
+		go s.reconcile(id)
+		s.audit("service.published", "service", id, nil)
+		writeJSON(w, 202, svc)
+		return
+	}
+	if r.Method == http.MethodPost && action == "resume" {
+		if svc.Status != Suspended && svc.Status != Failed {
+			writeJSON(w, 409, map[string]string{"error": "service_not_suspended_or_failed"})
+			return
+		}
+		svc.Status = Provisioning
+		svc.Error = ""
+		svc.UpdatedAt = time.Now().UTC()
+		if s.repo != nil {
+			lookupErr = s.repo.SaveService(svc)
+		} else {
+			s.Lock()
+			s.services[id] = svc
+			s.Unlock()
+		}
+		if lookupErr != nil {
+			writeJSON(w, 500, map[string]string{"error": "storage_error"})
+			return
+		}
+		s.queueJob(id)
+		go s.reconcile(id)
+		writeJSON(w, 202, svc)
+		return
+	}
+	if r.Method == http.MethodPost && action == "suspend" {
+		svc.Status = Suspended
+		svc.UpdatedAt = time.Now().UTC()
+		if s.provisioner != nil {
+			_ = s.provisioner.Suspend(svc)
+		}
+		if s.repo != nil {
+			lookupErr = s.repo.SaveService(svc)
+		} else {
+			s.Lock()
+			s.services[id] = svc
+			s.Unlock()
+		}
+		if lookupErr != nil {
+			writeJSON(w, 500, map[string]string{"error": "storage_error"})
+			return
+		}
+		writeJSON(w, 200, svc)
+		s.audit("service.suspended", "service", id, nil)
+		return
+	}
+	if r.Method == http.MethodGet {
+		writeJSON(w, 200, svc)
+		return
+	}
+	writeJSON(w, 405, map[string]string{"error": "method_not_allowed"})
+}
+
+func (s *Store) reconcile(id string) {
+	time.Sleep(10 * time.Millisecond)
+	var svc Service
+	var ok bool
+	if s.repo != nil {
+		var err error
+		svc, err = s.repo.GetService(id)
+		ok = err == nil
+	} else {
+		s.Lock()
+		svc, ok = s.services[id]
+		s.Unlock()
+	}
+	if !ok || svc.Status == Deleted || svc.Status == Suspended {
+		return
+	}
+	if resolver, ok := s.proxmox.(GuestResolver); ok && svc.GuestID != "" && svc.TargetIP == "" {
+		if guest, err := resolver.FindGuest(svc.NodeID, svc.GuestID); err == nil {
+			svc.TargetIP, svc.NodeID = guest.IP, guest.NodeID
+			if s.repo != nil {
+				_ = s.repo.SaveService(svc)
+			} else {
+				s.Lock()
+				s.services[id] = svc
+				s.Unlock()
+			}
+		}
+	}
+	var jobID string
+	s.Lock()
+	var runningJob Job
+	for id0, j := range s.jobs {
+		if j.ServiceID == id && j.Status == "Queued" {
+			jobID = id0
+			j.Status = "Running"
+			j.StartedAt = time.Now().UTC()
+			s.jobs[id0] = j
+			runningJob = j
+			break
+		}
+	}
+	s.Unlock()
+	if runningJob.ID != "" {
+		s.persistJob(runningJob)
+	}
+	if err := s.provisioner.Provision(svc); err != nil {
+		svc.Status = Failed
+		svc.Error = err.Error()
+		svc.UpdatedAt = time.Now().UTC()
+		if jobID != "" {
+			s.Lock()
+			now := time.Now().UTC()
+			j := s.jobs[jobID]
+			j.Status = "Failed"
+			j.Error = err.Error()
+			j.FinishedAt = &now
+			s.jobs[jobID] = j
+			s.Unlock()
+			s.persistJob(j)
+		}
+		if s.repo != nil {
+			_ = s.repo.SaveService(svc)
+		} else {
+			s.Lock()
+			s.services[id] = svc
+			s.Unlock()
+		}
+		return
+	}
+	svc.Status = Active
+	svc.UpdatedAt = time.Now().UTC()
+	if s.repo != nil {
+		_ = s.repo.SaveService(svc)
+	} else {
+		s.Lock()
+		s.services[id] = svc
+		s.Unlock()
+	}
+	if jobID != "" {
+		s.Lock()
+		now := time.Now().UTC()
+		j := s.jobs[jobID]
+		j.Status = "Succeeded"
+		j.FinishedAt = &now
+		s.jobs[jobID] = j
+		s.Unlock()
+		s.persistJob(j)
+	}
+}
+func (s *Store) persistJob(j Job) {
+	s.Lock()
+	s.jobs[j.ID] = j
+	s.Unlock()
+	if r, ok := s.repo.(JobRepository); ok {
+		_ = r.SaveJob(j)
+	}
+}
+func (s *Store) queueJob(serviceID string) string {
+	s.Lock()
+	s.jobNext++
+	id := fmt.Sprintf("job-%d", s.jobNext)
+	s.Unlock()
+	s.persistJob(Job{ID: id, ServiceID: serviceID, Type: "publish", Status: "Queued", StartedAt: time.Now().UTC()})
+	return id
+}
+func (s *Store) domainsHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, 405, map[string]string{"error": "method_not_allowed"})
+		return
+	}
+	seen := map[string]bool{}
+	out := []map[string]any{}
+	var services []Service
+	if s.repo != nil {
+		services, _ = s.repo.ListServices()
+	} else {
+		s.RLock()
+		for _, x := range s.services {
+			services = append(services, x)
+		}
+		s.RUnlock()
+	}
+	for _, x := range services {
+		if x.Hostname != "" && !seen[x.Hostname] {
+			seen[x.Hostname] = true
+			out = append(out, map[string]any{"hostname": x.Hostname, "service_id": x.ID, "status": x.Status})
+		}
+	}
+	writeJSON(w, 200, out)
+}
+func (s *Store) jobsHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, 405, map[string]string{"error": "method_not_allowed"})
+		return
+	}
+	if jr, ok := s.repo.(JobRepository); ok {
+		out, err := jr.ListJobs()
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": "storage_error"})
+			return
+		}
+		writeJSON(w, 200, out)
+		return
+	}
+	s.RLock()
+	out := make([]Job, 0, len(s.jobs))
+	for _, j := range s.jobs {
+		out = append(out, j)
+	}
+	s.RUnlock()
+	writeJSON(w, 200, out)
+}
+func (s *Store) agentsHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		s.RLock()
+		out := make([]Agent, 0, len(s.agents))
+		for _, a := range s.agents {
+			out = append(out, a)
+		}
+		s.RUnlock()
+		writeJSON(w, 200, out)
+		return
+	}
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]string{"error": "method_not_allowed"})
+		return
+	}
+	var a Agent
+	if decode(r, &a) != nil || a.ID == "" {
+		writeJSON(w, 400, map[string]string{"error": "invalid_agent"})
+		return
+	}
+	a.Status = "Online"
+	a.LastHeartbeat = time.Now().UTC()
+	s.Lock()
+	s.agents[a.ID] = a
+	s.Unlock()
+	s.audit("agent.heartbeat", "agent", a.ID, map[string]any{"node_id": a.NodeID, "version": a.Version})
+	writeJSON(w, 200, a)
+}
+func (s *Store) agentDetailHandler(w http.ResponseWriter, r *http.Request) {
+	tail := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/v1/agents/"), "/")
+	parts := strings.Split(tail, "/")
+	if len(parts) < 1 || parts[0] == "" {
+		writeJSON(w, 404, map[string]string{"error": "not_found"})
+		return
+	}
+	agentID := parts[0]
+	action := ""
+	if len(parts) > 1 {
+		action = parts[1]
+	}
+	if action == "desired-state" && r.Method == http.MethodGet {
+		var services []Service
+		if s.repo != nil {
+			services, _ = s.repo.ListServices()
+		} else {
+			s.RLock()
+			for _, x := range s.services {
+				services = append(services, x)
+			}
+			s.RUnlock()
+		}
+		writeJSON(w, 200, map[string]any{"agent_id": agentID, "generated_at": time.Now().UTC(), "services": services})
+		return
+	}
+	if action == "report" && r.Method == http.MethodPost {
+		var in struct {
+			ServiceID string        `json:"service_id"`
+			Status    ServiceStatus `json:"status"`
+			Error     string        `json:"error"`
+		}
+		if decode(r, &in) != nil || in.ServiceID == "" {
+			writeJSON(w, 400, map[string]string{"error": "service_id_required"})
+			return
+		}
+		var svc Service
+		var err error
+		if s.repo != nil {
+			svc, err = s.repo.GetService(in.ServiceID)
+		} else {
+			s.RLock()
+			var ok bool
+			svc, ok = s.services[in.ServiceID]
+			if !ok {
+				err = fmt.Errorf("not found")
+			}
+			s.RUnlock()
+		}
+		if err != nil {
+			writeJSON(w, 404, map[string]string{"error": "service_not_found"})
+			return
+		}
+		if in.Status != "" {
+			svc.Status = in.Status
+		}
+		svc.Error = in.Error
+		svc.UpdatedAt = time.Now().UTC()
+		if s.repo != nil {
+			err = s.repo.SaveService(svc)
+		} else {
+			s.Lock()
+			s.services[svc.ID] = svc
+			s.Unlock()
+		}
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": "storage_error"})
+			return
+		}
+		s.audit("agent.report", "service", svc.ID, map[string]any{"agent_id": agentID, "status": svc.Status})
+		writeJSON(w, 200, svc)
+		return
+	}
+	writeJSON(w, 405, map[string]string{"error": "method_not_allowed"})
+}
+
+func cors(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Idempotency-Key")
+		if r.Method == "OPTIONS" {
+			w.WriteHeader(204)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func auth(token, adminUser, adminPassword string) func(http.Handler) http.Handler {
+	return authRoles(map[string]string{"admin": token}, adminUser, adminPassword)
+}
+func authRoles(tokens map[string]string, adminUser, adminPassword string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			configured := false
+			for _, t := range tokens {
+				if t != "" {
+					configured = true
+					break
+				}
+			}
+			if r.URL.Path == "/health" || r.URL.Path == "/api/v1/auth/login" || r.URL.Path == "/api/v1/agents/enroll" || !configured {
+				next.ServeHTTP(w, r)
+				return
+			}
+			if r.Method == http.MethodOptions {
+				next.ServeHTTP(w, r)
+				return
+			}
+			presented := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+			role := ""
+			for candidate, token := range tokens {
+				if token != "" && presented == token {
+					role = candidate
+					break
+				}
+			}
+			if role == "" {
+				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+				return
+			}
+			if role == "viewer" && r.Method != "GET" && r.Method != "HEAD" {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
+				return
+			}
+			if role == "operator" && strings.HasPrefix(r.URL.Path, "/api/v1/agents") {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func loginHandler(token, adminUser, adminPassword string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method_not_allowed"})
+			return
+		}
+		var in struct {
+			Username string `json:"username"`
+			Password string `json:"password"`
+		}
+		if decode(r, &in) != nil || in.Username == "" || in.Password == "" || in.Username != adminUser || in.Password != adminPassword {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_credentials"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"token": token, "token_type": "Bearer"})
+	}
+}
+
+func main() {
+	addr := os.Getenv("EDGE_CONTROLLER_ADDR")
+	if addr == "" {
+		addr = ":8080"
+	}
+	store := NewStore()
+	repo, closeRepo, err := openRepository()
+	if err != nil {
+		log.Fatal(err)
+	}
+	store.repo = repo
+	if pveURL := os.Getenv("PROXMOX_API_URL"); pveURL != "" {
+		pve, e := NewProxmoxAPI(pveURL, os.Getenv("PROXMOX_TOKEN_ID"), os.Getenv("PROXMOX_TOKEN_SECRET"), os.Getenv("PROXMOX_INSECURE_TLS") == "true")
+		if e != nil {
+			log.Fatal(e)
+		}
+		store.proxmox = pve
+	}
+	if runtimeDir := os.Getenv("EDGE_RUNTIME_DIR"); runtimeDir != "" {
+		var dns DNSProvider
+		if zone, token := os.Getenv("CLOUDFLARE_ZONE_ID"), os.Getenv("CLOUDFLARE_API_TOKEN"); zone != "" && token != "" {
+			dns = cloudflare.New(os.Getenv("CLOUDFLARE_API_URL"), zone, token)
+		}
+		store.provisioner = runtimePipeline(runtimeDir, os.Getenv("EDGE_PUBLIC_IP"), dns)
+	}
+	defer closeRepo()
+	apiToken := os.Getenv("EDGE_API_TOKEN")
+	adminUser := os.Getenv("EDGE_ADMIN_USER")
+	adminPassword := os.Getenv("EDGE_ADMIN_PASSWORD")
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/services", store.servicesHandler)
+	mux.HandleFunc("/api/v1/services/", store.servicesHandler)
+	mux.HandleFunc("/api/v1/agents", store.agentsHandler)
+	mux.HandleFunc("/api/v1/agents/", store.agentDetailHandler)
+	mux.HandleFunc("/api/v1/agents/enroll", enrollHandler(os.Getenv("EDGE_TLS_CA_CERT_FILE"), os.Getenv("EDGE_TLS_CA_KEY_FILE"), os.Getenv("EDGE_TLS_CA_FILE"), os.Getenv("EDGE_AGENT_ENROLL_TOKEN")))
+	mux.HandleFunc("/api/v1/inventory", store.inventoryHandler)
+	mux.HandleFunc("/api/v1/jobs", store.jobsHandler)
+	mux.HandleFunc("/api/v1/audit-logs", store.auditHandler)
+	mux.HandleFunc("/api/v1/domains", store.domainsHandler)
+	mux.HandleFunc("/api/v1/auth/login", loginHandler(apiToken, adminUser, adminPassword))
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
+	mux.Handle("/", http.FileServer(http.Dir("apps/web/public")))
+	log.Printf("edgebridge controller listening on %s", addr)
+	tokens := map[string]string{"admin": apiToken}
+	if v := os.Getenv("EDGE_ADMIN_TOKEN"); v != "" {
+		tokens["admin"] = v
+	}
+	tokens["operator"] = os.Getenv("EDGE_OPERATOR_TOKEN")
+	tokens["viewer"] = os.Getenv("EDGE_VIEWER_TOKEN")
+	handler := cors(authRoles(tokens, adminUser, adminPassword)(mux))
+	server := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	certFile, keyFile := os.Getenv("EDGE_TLS_CERT_FILE"), os.Getenv("EDGE_TLS_KEY_FILE")
+	if certFile != "" && keyFile != "" {
+		cfg := &tls.Config{MinVersion: tls.VersionTLS12}
+		if caFile := os.Getenv("EDGE_TLS_CA_FILE"); caFile != "" {
+			pem, e := os.ReadFile(caFile)
+			if e != nil {
+				log.Fatal(e)
+			}
+			pool := x509.NewCertPool()
+			if !pool.AppendCertsFromPEM(pem) {
+				log.Fatal("invalid EDGE_TLS_CA_FILE")
+			}
+			cfg.ClientCAs = pool
+			cfg.ClientAuth = tls.RequireAndVerifyClientCert
+		}
+		server.TLSConfig = cfg
+		log.Fatal(server.ListenAndServeTLS(certFile, keyFile))
+	}
+	log.Fatal(server.ListenAndServe())
+}
+
+func getenv(key string) string { return os.Getenv(key) }

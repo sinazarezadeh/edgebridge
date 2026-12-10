@@ -1,0 +1,30 @@
+package main
+
+// External integrations are deliberately expressed as small ports. Concrete
+// Proxmox, Cloudflare, Rathole and Caddy adapters can be added without making
+// the service lifecycle depend on a vendor SDK.
+type ProxmoxClient interface {
+	ListNodes() ([]Node, error)
+	ListGuests(nodeID string) ([]Guest, error)
+	TestGuestPort(guest Guest, port int) error
+}
+
+type GuestResolver interface {
+	FindGuest(nodeID, guestID string) (Guest, error)
+}
+
+type Node struct{ ID, Name, Status string }
+type Guest struct{ ID, NodeID, Type, Name, Status, IP string }
+
+type DNSProvider interface {
+	EnsureRecord(hostname, address string) error
+	DeleteRecord(hostname string) error
+}
+type TunnelProvider interface {
+	Ensure(service Service) error
+	Remove(service Service) error
+}
+type ProxyProvider interface {
+	Ensure(service Service, upstream string) error
+	Remove(service Service) error
+}

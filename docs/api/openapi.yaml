@@ -1,0 +1,67 @@
+openapi: 3.0.3
+info:
+  title: EdgeBridge API
+  version: 0.1.0
+servers:
+  - url: http://localhost:8080/api/v1
+paths:
+  /auth/login:
+    post:
+      summary: Exchange administrator credentials for the configured bearer token
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [username, password], properties: {username: {type: string}, password: {type: string, format: password}}}}}}
+      responses: {'200': {description: OK}, '401': {description: Unauthorized}}
+  /services:
+    get: {summary: List services, responses: {'200': {description: OK}}}
+    post:
+      summary: Create service draft
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ServiceInput'}}}}
+      responses: {'201': {description: Created}}
+  /services/{id}:
+    get: {summary: Get service, parameters: [{in: path, name: id, required: true, schema: {type: string}}], responses: {'200': {description: OK}}}
+    delete: {summary: Delete service, parameters: [{in: path, name: id, required: true, schema: {type: string}}], responses: {'200': {description: Deleted}}}
+  /services/{id}/publish:
+    post: {summary: Publish service, parameters: [{in: path, name: id, required: true, schema: {type: string}}], responses: {'202': {description: Accepted}}}
+  /services/{id}/validate:
+    post: {summary: Validate a service target and configuration, parameters: [{in: path, name: id, required: true, schema: {type: string}}], responses: {'200': {description: Validation result}}}
+  /services/{id}/resume:
+    post: {summary: Resume a suspended or failed service, parameters: [{in: path, name: id, required: true, schema: {type: string}}], responses: {'202': {description: Accepted}}}
+  /services/{id}/suspend:
+    post: {summary: Suspend service, parameters: [{in: path, name: id, required: true, schema: {type: string}}], responses: {'200': {description: Suspended}}}
+  /agents:
+    get: {summary: List agents, responses: {'200': {description: OK}}}
+    post: {summary: Agent heartbeat, responses: {'200': {description: OK}}}
+  /agents/enroll:
+    post:
+      summary: Enroll an Agent CSR and issue a short-lived client certificate
+      parameters: [{in: header, name: X-Enrollment-Token, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [agent_id, node_id, csr_pem], properties: {agent_id: {type: string}, node_id: {type: string}, csr_pem: {type: string}}}}}}
+      responses: {'200': {description: Certificate issued}, '401': {description: Unauthorized}}
+  /agents/{id}/desired-state:
+    get: {summary: Get desired service state for an Agent, parameters: [{in: path, name: id, required: true, schema: {type: string}}], responses: {'200': {description: OK}}}
+  /agents/{id}/report:
+    post: {summary: Report Agent service state, parameters: [{in: path, name: id, required: true, schema: {type: string}}], responses: {'200': {description: OK}}}
+  /inventory:
+    get: {summary: Read Proxmox node and guest inventory, responses: {'200': {description: OK}, '503': {description: Proxmox not configured}}}
+  /jobs:
+    get: {summary: List publish and lifecycle jobs, responses: {'200': {description: OK}}}
+  /audit-logs:
+    get: {summary: List operational audit events, responses: {'200': {description: OK}}}
+  /domains:
+    get: {summary: List hostnames managed by EdgeBridge, responses: {'200': {description: OK}}}
+  /health: {get: {summary: Health, responses: {'200': {description: OK}}}}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer}
+  schemas:
+    ServiceInput:
+      type: object
+      required: [name, hostname, target_port]
+      properties:
+        name: {type: string}
+        guest_id: {type: string}
+        target_ip: {type: string}
+        hostname: {type: string}
+        target_port: {type: integer, minimum: 1, maximum: 65535}
+        protocol: {type: string, enum: [http, https]}
+        tls: {type: boolean}
+        public: {type: boolean}

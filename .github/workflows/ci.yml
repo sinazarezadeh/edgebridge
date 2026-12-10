@@ -1,0 +1,23 @@
+name: EdgeBridge CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: '1.22'}
+      - name: Go tests
+        env: {GOAMD64: v1}
+        run: go test -race ./...
+      - name: Go vet
+        run: go vet ./...
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm, cache-dependency-path: apps/web/package-lock.json}
+      - name: Frontend build
+        working-directory: apps/web
+        run: npm ci --no-audit --no-fund && npm run build

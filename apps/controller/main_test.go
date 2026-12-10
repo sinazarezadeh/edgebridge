@@ -1,0 +1,287 @@
+package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"io"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+type fakeProxmox struct{}
+
+func (fakeProxmox) ListNodes() ([]Node, error) {
+	return []Node{{ID: "n1", Name: "node-1", Status: "online"}}, nil
+}
+func (fakeProxmox) ListGuests(string) ([]Guest, error) {
+	return []Guest{{ID: "100", Type: "lxc", Status: "running"}}, nil
+}
+func (fakeProxmox) TestGuestPort(Guest, int) error { return nil }
+
+type fakeTunnel struct {
+	fail             bool
+	ensured, removed int
+}
+
+func (p *fakeTunnel) Ensure(Service) error {
+	p.ensured++
+	if p.fail {
+		return fmt.Errorf("forced failure")
+	}
+	return nil
+}
+func (p *fakeTunnel) Remove(Service) error { p.removed++; return nil }
+
+type fakeProxy struct{ removed int }
+
+func (p *fakeProxy) Ensure(Service, string) error { return nil }
+func (p *fakeProxy) Remove(Service) error         { p.removed++; return nil }
+
+type fakeDNS struct{ fail bool }
+
+func (p *fakeDNS) EnsureRecord(string, string) error {
+	if p.fail {
+		return fmt.Errorf("forced failure")
+	}
+	return nil
+}
+func (p *fakeDNS) DeleteRecord(string) error { return nil }
+
+func TestProxmoxInventoryClient(t *testing.T) {
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Header.Get("Authorization") != "PVEAPIToken=id=secret" {
+			t.Fatalf("missing token")
+		}
+		var data any
+		switch r.URL.Path {
+		case "/api2/json/nodes":
+			data = []map[string]string{{"node": "pve-1", "status": "online"}}
+		case "/api2/json/nodes/pve-1/qemu":
+			data = []map[string]any{{"vmid": 101, "name": "vm", "status": "running"}}
+		case "/api2/json/nodes/pve-1/lxc":
+			data = []map[string]any{{"vmid": 102, "name": "ct", "status": "stopped"}}
+		default:
+			return &http.Response{StatusCode: 404, Body: io.NopCloser(strings.NewReader(`{}`)), Header: make(http.Header), Request: r}, nil
+		}
+		body, _ := json.Marshal(map[string]any{"data": data})
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(string(body))), Header: make(http.Header), Request: r}, nil
+	})}
+	p, err := NewProxmoxAPI("https://pve.local", "id", "secret", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.client = client
+	nodes, err := p.ListNodes()
+	if err != nil || len(nodes) != 1 {
+		t.Fatalf("nodes: %v %#v", err, nodes)
+	}
+	guests, err := p.ListGuests("pve-1")
+	if err != nil || len(guests) != 2 {
+		t.Fatalf("guests: %v %#v", err, guests)
+	}
+}
+
+func TestCreateAndListService(t *testing.T) {
+	s := NewStore()
+	req := httptest.NewRequest("POST", "/api/v1/services", strings.NewReader(`{"name":"jellyfin","hostname":"jellyfin.example.com","target_port":8096}`))
+	w := httptest.NewRecorder()
+	s.servicesHandler(w, req)
+	if w.Code != 201 {
+		t.Fatalf("create status %d", w.Code)
+	}
+	req = httptest.NewRequest("GET", "/api/v1/services", nil)
+	w = httptest.NewRecorder()
+	s.servicesHandler(w, req)
+	if w.Code != 200 {
+		t.Fatalf("list status %d", w.Code)
+	}
+	s.RLock()
+	var id string
+	for key := range s.services {
+		id = key
+		break
+	}
+	s.RUnlock()
+	req = httptest.NewRequest("POST", "/api/v1/services/"+id+"/publish", nil)
+	w = httptest.NewRecorder()
+	s.servicesHandler(w, req)
+	if w.Code != 202 {
+		t.Fatalf("publish status %d", w.Code)
+	}
+}
+
+func TestAuthMiddleware(t *testing.T) {
+	h := auth("secret", "admin", "password")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
+	r := httptest.NewRequest("GET", "/api/v1/services", nil)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 401 {
+		t.Fatalf("unauthenticated status %d", w.Code)
+	}
+	r.Header.Set("Authorization", "Bearer secret")
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 204 {
+		t.Fatalf("authenticated status %d", w.Code)
+	}
+}
+
+func TestRBACRoles(t *testing.T) {
+	h := authRoles(map[string]string{"admin": "a", "operator": "o", "viewer": "v"}, "admin", "password")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
+	r := httptest.NewRequest("POST", "/api/v1/services", nil)
+	r.Header.Set("Authorization", "Bearer v")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 403 {
+		t.Fatalf("viewer write status=%d", w.Code)
+	}
+	r.Header.Set("Authorization", "Bearer o")
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 204 {
+		t.Fatalf("operator write status=%d", w.Code)
+	}
+	r.URL.Path = "/api/v1/agents"
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 403 {
+		t.Fatalf("operator agents status=%d", w.Code)
+	}
+}
+
+func TestAuditLogRecordsEvents(t *testing.T) {
+	s := NewStore()
+	s.audit("service.created", "service", "svc-1", map[string]any{"hostname": "demo.example.com"})
+	r := httptest.NewRequest("GET", "/api/v1/audit-logs", nil)
+	w := httptest.NewRecorder()
+	s.auditHandler(w, r)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "service.created") {
+		t.Fatalf("audit status=%d body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestInventoryHandler(t *testing.T) {
+	s := NewStore()
+	s.proxmox = fakeProxmox{}
+	r := httptest.NewRequest("GET", "/api/v1/inventory", nil)
+	w := httptest.NewRecorder()
+	s.inventoryHandler(w, r)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "node-1") {
+		t.Fatalf("inventory status=%d body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestPipelineRollsBackWhenDNSFails(t *testing.T) {
+	tunnel := &fakeTunnel{}
+	proxy := &fakeProxy{}
+	dns := &fakeDNS{fail: true}
+	p := Pipeline{Tunnel: tunnel, Proxy: proxy, DNS: dns}
+	err := p.Provision(Service{Hostname: "demo.example.com", TargetIP: "192.168.1.10", TargetPort: 80})
+	if err == nil || tunnel.removed != 1 || proxy.removed != 1 {
+		t.Fatalf("rollback failed: err=%v tunnel=%d proxy=%d", err, tunnel.removed, proxy.removed)
+	}
+}
+
+func TestPipelineRejectsUnsafeTargets(t *testing.T) {
+	for _, ip := range []string{"127.0.0.1", "0.0.0.0", "169.254.169.254"} {
+		if err := (Pipeline{}).Validate(Service{Hostname: "demo.example.com", TargetIP: ip, TargetPort: 80}); err == nil {
+			t.Fatalf("accepted unsafe target %s", ip)
+		}
+	}
+}
+
+func TestRuntimeProvidersWriteAtomically(t *testing.T) {
+	dir := t.TempDir()
+	s := Service{ID: "svc-1", Hostname: "demo.example.com", TargetIP: "192.168.1.10", TargetPort: 80, Protocol: "http"}
+	tunnel := fileTunnelProvider{dir: dir}
+	p := fileProxyProvider{dir: dir}
+	if err := tunnel.Ensure(s); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Ensure(s, "192.168.1.10:80"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "tunnel-svc-1.toml")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "proxy-svc-1.Caddyfile")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEnrollmentSignsClientCertificate(t *testing.T) {
+	caKey, _ := rsa.GenerateKey(rand.Reader, 2048)
+	caT := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "EdgeBridge CA"}, IsCA: true, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour), KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature}
+	caDER, _ := x509.CreateCertificate(rand.Reader, caT, caT, &caKey.PublicKey, caKey)
+	agentKey, _ := rsa.GenerateKey(rand.Reader, 2048)
+	csrDER, _ := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{Subject: pkix.Name{CommonName: "agent"}}, agentKey)
+	dir := t.TempDir()
+	caPath, keyPath := filepath.Join(dir, "ca.pem"), filepath.Join(dir, "ca.key")
+	_ = os.WriteFile(caPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), 0600)
+	_ = os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(caKey)}), 0600)
+	body, _ := json.Marshal(map[string]string{"agent_id": "a1", "node_id": "n1", "csr_pem": string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: csrDER}))})
+	req := httptest.NewRequest("POST", "/api/v1/agents/enroll", bytes.NewReader(body))
+	req.Header.Set("X-Enrollment-Token", "enroll")
+	w := httptest.NewRecorder()
+	enrollHandler(caPath, keyPath, caPath, "enroll")(w, req)
+	if w.Code != 200 {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestPublishLifecycleE2E(t *testing.T) {
+	s := NewStore()
+	s.provisioner = Pipeline{Tunnel: &fakeTunnel{}, Proxy: &fakeProxy{}, DNS: &fakeDNS{}}
+	create := httptest.NewRequest("POST", "/api/v1/services", strings.NewReader(`{"name":"demo","hostname":"demo.example.com","target_ip":"192.168.1.10","target_port":80}`))
+	cw := httptest.NewRecorder()
+	s.servicesHandler(cw, create)
+	if cw.Code != 201 {
+		t.Fatalf("create=%d", cw.Code)
+	}
+	var svc Service
+	_ = json.Unmarshal(cw.Body.Bytes(), &svc)
+	publish := httptest.NewRequest("POST", "/api/v1/services/"+svc.ID+"/publish", nil)
+	pw := httptest.NewRecorder()
+	s.servicesHandler(pw, publish)
+	if pw.Code != 202 {
+		t.Fatalf("publish=%d", pw.Code)
+	}
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		s.RLock()
+		current := s.services[svc.ID]
+		s.RUnlock()
+		if current.Status == Active {
+			break
+		}
+		time.Sleep(time.Millisecond * 10)
+	}
+	s.RLock()
+	current := s.services[svc.ID]
+	jobs := len(s.jobs)
+	s.RUnlock()
+	if current.Status != Active || jobs != 1 {
+		t.Fatalf("status=%s error=%s jobs=%d", current.Status, current.Error, jobs)
+	}
+	ar := httptest.NewRecorder()
+	s.auditHandler(ar, httptest.NewRequest("GET", "/api/v1/audit-logs", nil))
+	if !strings.Contains(ar.Body.String(), "service.published") {
+		t.Fatal("publish audit missing")
+	}
+}
