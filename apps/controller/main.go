@@ -55,6 +55,7 @@ type Agent struct {
 	Version       string    `json:"version"`
 	Status        string    `json:"status"`
 	LastHeartbeat time.Time `json:"last_heartbeat"`
+	Inventory     []Guest   `json:"inventory,omitempty"`
 }
 type Job struct {
 	ID         string     `json:"id"`
@@ -122,6 +123,18 @@ func (s *Store) inventoryHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.proxmox == nil {
+		s.RLock()
+		out := make([]map[string]any, 0)
+		for _, a := range s.agents {
+			if len(a.Inventory) > 0 {
+				out = append(out, map[string]any{"node": Node{ID: a.NodeID, Name: a.NodeID, Status: a.Status}, "guests": a.Inventory})
+			}
+		}
+		s.RUnlock()
+		if len(out) > 0 {
+			writeJSON(w, http.StatusOK, out)
+			return
+		}
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "proxmox_not_configured"})
 		return
 	}
@@ -615,6 +628,28 @@ func (s *Store) agentDetailHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		s.audit("agent.report", "service", svc.ID, map[string]any{"agent_id": agentID, "status": svc.Status})
 		writeJSON(w, 200, svc)
+		return
+	}
+	if action == "inventory" && r.Method == http.MethodPost {
+		var in struct {
+			NodeID string  `json:"node_id"`
+			Guests []Guest `json:"guests"`
+		}
+		if decode(r, &in) != nil || in.NodeID == "" {
+			writeJSON(w, 400, map[string]string{"error": "invalid_inventory"})
+			return
+		}
+		s.Lock()
+		a := s.agents[agentID]
+		a.ID = agentID
+		a.NodeID = in.NodeID
+		a.Status = "Online"
+		a.Inventory = in.Guests
+		a.LastHeartbeat = time.Now().UTC()
+		s.agents[agentID] = a
+		s.Unlock()
+		s.audit("agent.inventory", "agent", agentID, map[string]any{"node_id": in.NodeID, "guests": len(in.Guests)})
+		writeJSON(w, 200, map[string]any{"agent_id": agentID, "node_id": in.NodeID, "guests": len(in.Guests)})
 		return
 	}
 	writeJSON(w, 405, map[string]string{"error": "method_not_allowed"})
