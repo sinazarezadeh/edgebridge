@@ -19,12 +19,19 @@ install -m 0644 "$(dirname "$0")/../systemd/edgebridge-caddy-sync.service" /etc/
 install -m 0644 "$(dirname "$0")/../systemd/edgebridge-caddy-sync.path" /etc/systemd/system/edgebridge-caddy-sync.path
 
 # Build the pinned Controller image locally. The image contains the matching
-# Rathole binary, so the Noise keypair is generated from the same release.
-docker compose -f "$COMPOSE" build controller
-KEY_OUTPUT=$(docker run --rm --entrypoint /usr/local/bin/rathole compose-controller:latest --genkey)
-PRIVATE_KEY=$(printf '%s\n' "$KEY_OUTPUT" | awk '/Private Key:/{getline; print}')
-PUBLIC_KEY=$(printf '%s\n' "$KEY_OUTPUT" | awk '/Public Key:/{getline; print}')
-[ -n "$PRIVATE_KEY" ] && [ -n "$PUBLIC_KEY" ] || { echo 'Could not generate Rathole Noise keypair.' >&2; exit 1; }
+# Rathole binary, so a new Noise keypair is generated only for a new install.
+PRIVATE_KEY=""
+PUBLIC_KEY=""
+if [ -f "$ENV_FILE" ]; then
+  PRIVATE_KEY=$(awk -F= '/^RATHOLE_NOISE_PRIVATE_KEY=/{print substr($0, index($0, "=")+1)}' "$ENV_FILE")
+  PUBLIC_KEY=$(awk -F= '/^RATHOLE_NOISE_PUBLIC_KEY=/{print substr($0, index($0, "=")+1)}' "$ENV_FILE")
+else
+  docker compose -f "$COMPOSE" build controller
+  KEY_OUTPUT=$(docker run --rm --entrypoint /usr/local/bin/rathole compose-controller:latest --genkey)
+  PRIVATE_KEY=$(printf '%s\n' "$KEY_OUTPUT" | awk '/Private Key:/{getline; print}')
+  PUBLIC_KEY=$(printf '%s\n' "$KEY_OUTPUT" | awk '/Public Key:/{getline; print}')
+  [ -n "$PRIVATE_KEY" ] && [ -n "$PUBLIC_KEY" ] || { echo 'Could not generate Rathole Noise keypair.' >&2; exit 1; }
+fi
 
 CADDY_CONTAINER="${EDGEBRIDGE_CADDY_CONTAINER:-divannameh-proxy-1}"
 CADDY_UPSTREAM_HOST="${CADDY_UPSTREAM_HOST:-}"
@@ -46,6 +53,7 @@ EDGE_ADMIN_PASSWORD=$ADMIN_PASSWORD
 RATHOLE_TOKEN=$TOKEN
 RATHOLE_TRANSPORT=noise
 RATHOLE_NOISE_PRIVATE_KEY=$PRIVATE_KEY
+RATHOLE_NOISE_PUBLIC_KEY=$PUBLIC_KEY
 CADDY_UPSTREAM_HOST=$CADDY_UPSTREAM_HOST
 CLOUDFLARE_API_TOKEN=$CF_TOKEN
 ACME_EMAIL=$ACME_EMAIL_VALUE
@@ -61,5 +69,9 @@ systemctl daemon-reload
 systemctl enable --now edgebridge-caddy-sync.path
 
 echo "EdgeBridge Controller and Rathole Server are running on ${PUBLIC_IP}."
-echo "Rathole Noise public key for the Proxmox Agent: ${PUBLIC_KEY}"
+if [ -n "$PUBLIC_KEY" ]; then
+  echo "Rathole Noise public key for the Proxmox Agent: ${PUBLIC_KEY}"
+else
+  echo "Rathole Noise key already existed; keeping the previously distributed public key."
+fi
 echo "Existing Nginx/Caddy containers were not stopped or replaced."
