@@ -1,0 +1,87 @@
+# EdgeBridge acceptance checklist
+
+This is the release gate for the current MVP. `PASS` means a repeatable test
+or runtime observation exists; `PENDING` must not be described as complete.
+
+## Build and repository
+
+- [x] Go unit tests: `go test ./...`
+- [x] Race/vet/build workflow exists in `.github/workflows/ci.yml`
+- [x] Frontend production build: `apps/web/npm run build`
+- [x] Controller and Agent build for `GOAMD64=v1`
+- [x] MIT license, install scripts and GitHub repository are present
+- [x] Docker Compose VPS deployment and PostgreSQL healthcheck are present
+
+## Controller and API
+
+- [x] Health endpoint returns `{"status":"ok"}` on the deployed VPS
+- [x] Bearer login and admin/operator/viewer token paths exist
+- [x] Service states include Draft, Provisioning, Active, Suspended, Failed and Deleted
+- [x] Publish is asynchronous and records Jobs/Audit events
+- [x] Delete removes the tunnel, proxy route and owned DNS record
+- [x] Direct-port mode skips Caddy/443 when `in_port` is explicit
+- [x] Proxy mode uses Caddy when `in_port` is empty
+- [x] Explicit service update endpoint resets the service to Draft
+- [ ] Full RBAC authorization matrix tested for every mutating endpoint
+- [ ] Idempotency-Key behavior implemented and tested for create/publish/delete
+- [ ] Rate limiting and API request correlation IDs
+- [ ] Encrypted-at-rest secret storage with key rotation
+
+## Proxmox and Agent
+
+- [x] Proxmox REST API adapter uses the official API, not Proxmox core patching
+- [x] LXC inventory and IP discovery exercised on the test node
+- [x] QEMU Guest Agent IP discovery code and unit test exist
+- [x] Agent heartbeat and inventory reporting observed on the test node
+- [x] Agent systemd restart recovery is defined
+- [x] Proxmox panel bridge installer is reversible
+- [ ] QEMU VM end-to-end publish test on a real VM
+- [ ] Agent mTLS enrollment/renewal test through the deployed Controller
+- [ ] Multi-node inventory and failover test
+- [ ] Oldest target Proxmox CPU/Rathole binary test
+
+## Rathole and networking
+
+- [x] Rathole is isolated behind TunnelProvider rather than mixed into DNS/proxy code
+- [x] Noise transport configuration is generated and matching keys are deployed
+- [x] Rathole server/client processes observed on VPS and Proxmox
+- [x] Direct TCP mapping `8096 -> 8096` was verified against CT100
+- [x] Direct-port DNS record is DNS-only when a non-Cloudflare port is used
+- [x] Caddy upstream Host compatibility is covered for guests such as Jellyfin
+- [ ] Reboot VPS and verify automatic tunnel recovery
+- [ ] Reboot Proxmox node and verify automatic tunnel recovery
+- [ ] Port collision allocator test with concurrent publishes
+- [ ] Network interruption and reconciliation test
+
+## DNS and TLS
+
+- [x] Cloudflare DNS A-record create/update/delete adapter exists
+- [x] Zone import endpoint is routed and returns HTTP 200 with a valid token
+- [x] Domain picker supports selecting individual imported zones
+- [x] Account mode supports zone discovery by Account ID when the token is scoped to All zones
+- [x] Single-zone mode remains supported for least-privilege deployments
+- [ ] Cloudflare token with All zones + Zone Read + DNS Edit tested against two real zones
+- [ ] Live ACME HTTP-01 certificate issuance and renewal
+- [ ] Live wildcard DNS-01 issuance and renewal with configured ACME email
+- [ ] DNS conflict/ownership marker behavior tested against an externally-owned record
+
+## UI and usability
+
+- [x] Dark-first responsive layout with Overview, Services, Domains and Connections
+- [x] Loading/error states and compact frontend bundle
+- [x] Service delete, domain delete and Cloudflare zone import controls
+- [x] Guest target port is explicitly separate from public port
+- [x] Existing connection state is shown without returning secrets
+- [ ] Browser matrix: Chrome, Edge and mobile viewport
+- [ ] Accessibility keyboard/focus pass
+- [ ] Visual regression screenshots at desktop/tablet/mobile widths
+- [ ] Jobs and Audit Logs have dedicated UI views
+
+## Release decision
+
+The product is not release-complete while any `PENDING` item is required by the
+deployment being claimed. The current verified scope is the VPS Controller,
+Proxmox Agent/LXC path, Noise Rathole transport, Cloudflare single-zone path,
+direct custom-port path, and the redesigned management panel. QEMU, live ACME,
+multi-zone account permissions, recovery testing and production secret storage
+remain explicit release gates.
