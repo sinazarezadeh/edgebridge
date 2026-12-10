@@ -296,10 +296,34 @@ func discoverGuests(nodeID string) []guest {
 	}
 	if get("/api2/json/nodes/"+url.PathEscape(nodeID)+"/qemu", &q) == nil {
 		for _, x := range q {
-			out = append(out, guest{ID: fmt.Sprint(x.VMID), NodeID: nodeID, Type: "qemu", Name: x.Name, Status: x.Status})
+			g := guest{ID: fmt.Sprint(x.VMID), NodeID: nodeID, Type: "qemu", Name: x.Name, Status: x.Status}
+			g.IP = qemuGuestIP(get, nodeID, g.ID)
+			out = append(out, g)
 		}
 	}
 	return out
+}
+
+func qemuGuestIP(get func(string, any) error, nodeID, id string) string {
+	var result struct {
+		Interfaces []struct {
+			Addresses []struct {
+				IP string `json:"ip-address"`
+			} `json:"ip-addresses"`
+		} `json:"result"`
+	}
+	if get("/api2/json/nodes/"+url.PathEscape(nodeID)+"/qemu/"+url.PathEscape(id)+"/agent/network-get-interfaces", &result) != nil {
+		return ""
+	}
+	for _, iface := range result.Interfaces {
+		for _, address := range iface.Addresses {
+			ip := net.ParseIP(address.IP)
+			if ip != nil && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() {
+				return address.IP
+			}
+		}
+	}
+	return ""
 }
 
 func guestIP(get func(string, any) error, nodeID, id string) string {
