@@ -1,6 +1,7 @@
 package cloudflare
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -28,5 +29,33 @@ func TestEnsureRecordUpdatesExisting(t *testing.T) {
 	}
 	if calls != 2 {
 		t.Fatalf("calls=%d", calls)
+	}
+}
+
+func TestEnsureRecordWithPortDisablesUnsupportedProxy(t *testing.T) {
+	c := New("https://cf.test", "zone", "token")
+	c.Proxied = true
+	var payload map[string]any
+	c.HTTP = &http.Client{Transport: rt(func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodPut || r.Method == http.MethodPost {
+			_ = json.NewDecoder(r.Body).Decode(&payload)
+		}
+		body := `{"success":true,"result":[{"id":"rec1"}]}`
+		if r.Method != http.MethodGet {
+			body = `{"success":true,"result":{}}`
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+	})}
+	if err := c.EnsureRecordWithPort("demo.example.com", "1.2.3.4", 8096); err != nil {
+		t.Fatal(err)
+	}
+	if payload["proxied"] != false {
+		t.Fatalf("unsupported port was proxied: %#v", payload["proxied"])
+	}
+	if err := c.EnsureRecordWithPort("demo.example.com", "1.2.3.4", 443); err != nil {
+		t.Fatal(err)
+	}
+	if payload["proxied"] != true {
+		t.Fatalf("supported port was not proxied: %#v", payload["proxied"])
 	}
 }

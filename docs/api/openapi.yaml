@@ -18,6 +18,11 @@ paths:
       responses: {'201': {description: Created}}
   /services/{id}:
     get: {summary: Get service, parameters: [{in: path, name: id, required: true, schema: {type: string}}], responses: {'200': {description: OK}}}
+    put:
+      summary: Edit service routing and TLS settings; edited services return to Draft
+      parameters: [{in: path, name: id, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ServiceUpdate'}}}}
+      responses: {'200': {description: Updated}, '400': {description: Invalid service}}
     delete: {summary: Delete service, parameters: [{in: path, name: id, required: true, schema: {type: string}}], responses: {'200': {description: Deleted}}}
   /services/{id}/publish:
     post: {summary: Publish service, parameters: [{in: path, name: id, required: true, schema: {type: string}}], responses: {'202': {description: Accepted}}}
@@ -48,6 +53,20 @@ paths:
     get: {summary: List operational audit events, responses: {'200': {description: OK}}}
   /domains:
     get: {summary: List hostnames managed by EdgeBridge, responses: {'200': {description: OK}}}
+    post:
+      summary: Add a base domain to the managed domain list
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [hostname], properties: {hostname: {type: string, format: hostname}}}}}}
+      responses: {'201': {description: Created}}
+  /domains/{hostname}:
+    delete:
+      summary: Remove a managed domain and its DNS record
+      parameters: [{in: path, name: hostname, required: true, schema: {type: string}}]
+      responses: {'200': {description: Deleted}}
+  /settings:
+    get: {summary: Read masked integration settings, responses: {'200': {description: OK}}}
+    post: {summary: Save Proxmox and Cloudflare integration settings, responses: {'200': {description: Saved}}}
+  /settings/cloudflare/zones:
+    get: {summary: List every Cloudflare zone permitted by the token, responses: {'200': {description: OK}, '502': {description: Cloudflare rejected the request}}}
   /health: {get: {summary: Health, responses: {'200': {description: OK}}}}
 components:
   securitySchemes:
@@ -64,4 +83,20 @@ components:
         target_port: {type: integer, minimum: 1, maximum: 65535}
         protocol: {type: string, enum: [http, https]}
         tls: {type: boolean}
+        public: {type: boolean}
+    ServiceUpdate:
+      type: object
+      properties:
+        name: {type: string}
+        node_id: {type: string}
+        guest_id: {type: string}
+        target_ip: {type: string}
+        hostname: {type: string, format: hostname}
+        target_port: {type: integer, minimum: 1, maximum: 65535}
+        in_port: {type: integer, minimum: 0, maximum: 65535}
+        protocol: {type: string, enum: [http, https]}
+        tls: {type: boolean}
+        tunnel_tls: {type: boolean}
+        tls_mode: {type: string, enum: [acme, custom, none]}
+        cert_email: {type: string, format: email}
         public: {type: boolean}

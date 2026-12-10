@@ -280,6 +280,8 @@ func (s *Store) serviceDetail(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPut && action == "" {
 		var in struct {
 			Name       string `json:"name"`
+			NodeID     string `json:"node_id"`
+			GuestID    string `json:"guest_id"`
 			Hostname   string `json:"hostname"`
 			TargetIP   string `json:"target_ip"`
 			TargetPort int    `json:"target_port"`
@@ -297,6 +299,12 @@ func (s *Store) serviceDetail(w http.ResponseWriter, r *http.Request) {
 		}
 		if in.Name != "" {
 			svc.Name = in.Name
+		}
+		if in.NodeID != "" {
+			svc.NodeID = in.NodeID
+		}
+		if in.GuestID != "" {
+			svc.GuestID = in.GuestID
 		}
 		if in.Hostname != "" {
 			svc.Hostname = in.Hostname
@@ -640,37 +648,51 @@ func settingsHandler(w http.ResponseWriter, r *http.Request) {
 		if base == "" {
 			base = "https://api.cloudflare.com/client/v4"
 		}
-		req, err := http.NewRequest(http.MethodGet, strings.TrimRight(base, "/")+"/zones?per_page=100", nil)
-		if err != nil {
-			writeJSON(w, 500, map[string]string{"error": "request_failed"})
-			return
-		}
-		if account := os.Getenv("CLOUDFLARE_ACCOUNT_ID"); account != "" {
+		// Cloudflare paginates zone listings. Follow every page so an account
+		// with more than 100 zones is not silently truncated in the UI.
+		out := make([]map[string]string, 0)
+		for page := 1; ; page++ {
+			req, err := http.NewRequest(http.MethodGet, strings.TrimRight(base, "/")+"/zones", nil)
+			if err != nil {
+				writeJSON(w, 500, map[string]string{"error": "request_failed"})
+				return
+			}
 			q := req.URL.Query()
-			q.Set("account.id", account)
+			q.Set("page", fmt.Sprint(page))
+			q.Set("per_page", "100")
+			if account := os.Getenv("CLOUDFLARE_ACCOUNT_ID"); account != "" {
+				q.Set("account.id", account)
+			}
 			req.URL.RawQuery = q.Encode()
-		}
-		req.Header.Set("Authorization", "Bearer "+os.Getenv("CLOUDFLARE_API_TOKEN"))
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			writeJSON(w, 502, map[string]string{"error": "cloudflare_unreachable"})
-			return
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode/100 != 2 {
-			writeJSON(w, 502, map[string]string{"error": "cloudflare_rejected_request"})
-			return
-		}
-		var body struct {
-			Result []struct{ ID, Name, Status string } `json:"result"`
-		}
-		if json.NewDecoder(resp.Body).Decode(&body) != nil {
-			writeJSON(w, 502, map[string]string{"error": "invalid_cloudflare_response"})
-			return
-		}
-		out := make([]map[string]string, 0, len(body.Result))
-		for _, z := range body.Result {
-			out = append(out, map[string]string{"id": z.ID, "name": z.Name, "status": z.Status})
+			req.Header.Set("Authorization", "Bearer "+os.Getenv("CLOUDFLARE_API_TOKEN"))
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				writeJSON(w, 502, map[string]string{"error": "cloudflare_unreachable"})
+				return
+			}
+			var body struct {
+				Result     []struct{ ID, Name, Status string } `json:"result"`
+				ResultInfo struct {
+					TotalPages int `json:"total_pages"`
+				} `json:"result_info"`
+			}
+			if resp.StatusCode/100 != 2 {
+				resp.Body.Close()
+				writeJSON(w, 502, map[string]string{"error": "cloudflare_rejected_request"})
+				return
+			}
+			decodeErr := json.NewDecoder(resp.Body).Decode(&body)
+			resp.Body.Close()
+			if decodeErr != nil {
+				writeJSON(w, 502, map[string]string{"error": "invalid_cloudflare_response"})
+				return
+			}
+			for _, z := range body.Result {
+				out = append(out, map[string]string{"id": z.ID, "name": z.Name, "status": z.Status})
+			}
+			if page >= body.ResultInfo.TotalPages || len(body.Result) == 0 {
+				break
+			}
 		}
 		writeJSON(w, 200, out)
 		return

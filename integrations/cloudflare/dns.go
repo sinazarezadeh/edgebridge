@@ -139,6 +139,18 @@ func (c *Client) zoneForHostname(hostname string) (string, error) {
 	return out.Result[0].ID, nil
 }
 func (c *Client) EnsureRecord(hostname, address string) error {
+	return c.ensureRecord(hostname, address, c.Proxied)
+}
+
+// EnsureRecordWithPort keeps direct services DNS-only when their public port
+// is not supported by Cloudflare's proxy. This prevents a successful DNS API
+// call from producing a hostname that later times out through the proxy.
+func (c *Client) EnsureRecordWithPort(hostname, address string, publicPort int) error {
+	proxied := c.Proxied && (publicPort == 80 || publicPort == 443 || publicPort == 2052 || publicPort == 2053 || publicPort == 2082 || publicPort == 2083 || publicPort == 2086 || publicPort == 2087 || publicPort == 2095 || publicPort == 2096 || publicPort == 8080 || publicPort == 8443 || publicPort == 8880)
+	return c.ensureRecord(hostname, address, proxied)
+}
+
+func (c *Client) ensureRecord(hostname, address string, proxied bool) error {
 	if c.Token == "" {
 		return fmt.Errorf("cloudflare API token is required")
 	}
@@ -150,7 +162,7 @@ func (c *Client) EnsureRecord(hostname, address string) error {
 	if err != nil {
 		return err
 	}
-	payload := map[string]any{"type": "A", "name": hostname, "content": address, "ttl": 1, "proxied": c.Proxied}
+	payload := map[string]any{"type": "A", "name": hostname, "content": address, "ttl": 1, "proxied": proxied}
 	if len(found) > 0 {
 		var out response
 		return c.request(http.MethodPut, "/zones/"+zone+"/dns_records/"+found[0].ID, payload, &out)

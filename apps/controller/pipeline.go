@@ -51,10 +51,20 @@ func (p Pipeline) Provision(s Service) error {
 	if address == "" {
 		address = "127.0.0.1"
 	}
-	if err := p.DNS.EnsureRecord(s.Hostname, address); err != nil {
+	var dnsErr error
+	if d, ok := p.DNS.(PortAwareDNSProvider); ok {
+		port := s.InPort
+		if port == 0 {
+			port = 443
+		}
+		dnsErr = d.EnsureRecordWithPort(s.Hostname, address, port)
+	} else {
+		dnsErr = p.DNS.EnsureRecord(s.Hostname, address)
+	}
+	if dnsErr != nil {
 		_ = p.Proxy.Remove(s)
 		_ = p.Tunnel.Remove(s)
-		return fmt.Errorf("dns: %w", err)
+		return fmt.Errorf("dns: %w", dnsErr)
 	}
 	return nil
 }

@@ -27,6 +27,12 @@ type DNSProvider interface {
 	EnsureRecord(hostname, address string) error
 	DeleteRecord(hostname string) error
 }
+
+// PortAwareDNSProvider can enforce provider-specific record policies, such as
+// Cloudflare's limited set of proxied HTTP/TCP ports.
+type PortAwareDNSProvider interface {
+	EnsureRecordWithPort(hostname, address string, publicPort int) error
+}
 type TunnelProvider interface {
 	Ensure(service Service) error
 	Remove(service Service) error

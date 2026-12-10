@@ -126,6 +126,33 @@ func TestCreateAndListService(t *testing.T) {
 	}
 }
 
+func TestUpdateService(t *testing.T) {
+	s := NewStore()
+	create := httptest.NewRequest("POST", "/api/v1/services", strings.NewReader(`{"name":"demo","hostname":"demo.example.com","target_port":80}`))
+	cw := httptest.NewRecorder()
+	s.servicesHandler(cw, create)
+	if cw.Code != http.StatusCreated {
+		t.Fatalf("create status=%d", cw.Code)
+	}
+	var svc Service
+	if err := json.Unmarshal(cw.Body.Bytes(), &svc); err != nil {
+		t.Fatal(err)
+	}
+	update := httptest.NewRequest("PUT", "/api/v1/services/"+svc.ID, strings.NewReader(`{"name":"updated","hostname":"new.example.com","node_id":"n1","guest_id":"101","target_port":8096,"in_port":8096}`))
+	uw := httptest.NewRecorder()
+	s.servicesHandler(uw, update)
+	if uw.Code != http.StatusOK {
+		t.Fatalf("update status=%d body=%s", uw.Code, uw.Body.String())
+	}
+	var got Service
+	if err := json.Unmarshal(uw.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "updated" || got.Hostname != "new.example.com" || got.NodeID != "n1" || got.GuestID != "101" || got.TargetPort != 8096 || got.InPort != 8096 || got.Status != Draft {
+		t.Fatalf("unexpected updated service: %#v", got)
+	}
+}
+
 func TestAuthMiddleware(t *testing.T) {
 	h := auth("secret", "admin", "password")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
 	r := httptest.NewRequest("GET", "/api/v1/services", nil)
