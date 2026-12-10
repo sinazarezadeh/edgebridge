@@ -277,6 +277,75 @@ func (s *Store) serviceDetail(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 404, map[string]string{"error": "not_found"})
 		return
 	}
+	if r.Method == http.MethodPut && action == "" {
+		var in struct {
+			Name       string `json:"name"`
+			Hostname   string `json:"hostname"`
+			TargetIP   string `json:"target_ip"`
+			TargetPort int    `json:"target_port"`
+			InPort     int    `json:"in_port"`
+			Protocol   string `json:"protocol"`
+			TLS        bool   `json:"tls"`
+			TunnelTLS  bool   `json:"tunnel_tls"`
+			TLSMode    string `json:"tls_mode"`
+			CertEmail  string `json:"cert_email"`
+			Public     *bool  `json:"public"`
+		}
+		if decode(r, &in) != nil {
+			writeJSON(w, 400, map[string]string{"error": "invalid_json"})
+			return
+		}
+		if in.Name != "" {
+			svc.Name = in.Name
+		}
+		if in.Hostname != "" {
+			svc.Hostname = in.Hostname
+		}
+		if in.TargetIP != "" {
+			svc.TargetIP = in.TargetIP
+		}
+		if in.TargetPort != 0 {
+			svc.TargetPort = in.TargetPort
+		}
+		if in.InPort >= 0 {
+			svc.InPort = in.InPort
+		}
+		if in.Protocol != "" {
+			svc.Protocol = in.Protocol
+		}
+		if in.TLSMode != "" {
+			svc.TLSMode = in.TLSMode
+		}
+		if in.CertEmail != "" {
+			svc.CertEmail = in.CertEmail
+		}
+		svc.TLS = in.TLS
+		svc.TunnelTLS = in.TunnelTLS
+		if in.Public != nil {
+			svc.Public = *in.Public
+		}
+		if svc.TargetPort < 1 || svc.TargetPort > 65535 || svc.InPort < 0 || svc.InPort > 65535 {
+			writeJSON(w, 400, map[string]string{"error": "invalid_port"})
+			return
+		}
+		svc.OutPort = svc.TargetPort
+		svc.Status = Draft
+		svc.Error = ""
+		svc.UpdatedAt = time.Now().UTC()
+		if s.repo != nil {
+			if err := s.repo.SaveService(svc); err != nil {
+				writeJSON(w, 500, map[string]string{"error": "storage_error"})
+				return
+			}
+		} else {
+			s.Lock()
+			s.services[id] = svc
+			s.Unlock()
+		}
+		s.audit("service.updated", "service", id, nil)
+		writeJSON(w, 200, svc)
+		return
+	}
 	if r.Method == http.MethodPost && action == "validate" {
 		if err := s.provisioner.Validate(svc); err != nil {
 			writeJSON(w, 200, map[string]any{"valid": false, "error": err.Error(), "status": svc.Status})

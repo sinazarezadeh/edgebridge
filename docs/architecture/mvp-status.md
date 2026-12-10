@@ -42,6 +42,13 @@ Productized in this revision:
 - Encrypted Noise tunnel transport configured between VPS and Proxmox.
 - VPS and Proxmox install/uninstall scripts plus open-source MIT license.
 - GitHub Actions, GitHub repository publication, and installation guide.
+- Dark-first responsive control panel with separate Overview, Services,
+  Domains and Connections views.
+- Explicit direct-port mode: when `in_port` is set, EdgeBridge publishes only
+  that TCP port through Rathole and does not create a Caddy/443 route. Caddy
+  proxy mode is reserved for services that leave the public port empty.
+- Domain removal, Cloudflare zone import, masked connection status and
+  automatic Controller restart after connection settings are saved.
 
 Remaining production gates before a public release:
 
@@ -53,3 +60,6 @@ Remaining production gates before a public release:
   a live issuance still requires a configured `ACME_EMAIL` and a successful
   production CA challenge.
 - Metrics, retry policy, and a broader QEMU/LXC regression matrix.
+- Full production browser matrix and external-network validation for custom
+  ports; direct custom ports must use DNS-only records because Cloudflare
+  proxy does not carry arbitrary ports such as 8096.

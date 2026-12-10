@@ -63,7 +63,12 @@ VPS. Do not send private keys through the browser API.
 
 Open EdgeBridge from the Proxmox panel, choose a VM or CT, select its guest
 port, optionally choose a public input port, choose ACME/wildcard TLS, enable
-encrypted tunnel transport, create a draft, and publish it. The Controller
+encrypted tunnel transport, create a draft, and publish it. If a public input
+port is supplied, that is direct-port mode: for example `8096 -> 8096` is
+reached as `http://host.example:8096/` and does not create a Caddy/443 route.
+Use a DNS-only record for direct custom ports; Cloudflare proxy does not
+support arbitrary ports. Leave the public input port empty to use hostname
+reverse-proxy mode on HTTPS/443. The Controller
 resolves the selected guest through the Proxmox API and records the operation
 in Jobs and Audit Logs.
 
