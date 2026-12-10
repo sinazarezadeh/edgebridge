@@ -24,10 +24,20 @@ else
 fi
 for cert_dir in "$runtime"/certs/*; do
   [ -d "$cert_dir" ] || continue
-  name=$(basename "$cert_dir")
-  docker exec "$container" mkdir -p "/tmp/edgebridge-certs/$name"
-  [ -f "$cert_dir/fullchain.pem" ] && docker cp "$cert_dir/fullchain.pem" "$container:/tmp/edgebridge-certs/$name/fullchain.pem"
-  [ -f "$cert_dir/privkey.pem" ] && docker cp "$cert_dir/privkey.pem" "$container:/tmp/edgebridge-certs/$name/privkey.pem"
+  if [ -f "$cert_dir/fullchain.pem" ] || [ -f "$cert_dir/privkey.pem" ]; then
+    cert_paths="$cert_dir"
+    nested=0
+  else
+    cert_paths="$cert_dir"/*
+    nested=1
+  fi
+  for cert_path in $cert_paths; do
+    [ -d "$cert_path" ] || continue
+    if [ "$nested" = 1 ]; then rel="$(basename "$cert_dir")/$(basename "$cert_path")"; else rel="$(basename "$cert_dir")"; fi
+    docker exec "$container" mkdir -p "/tmp/edgebridge-certs/$rel"
+    [ -f "$cert_path/fullchain.pem" ] && docker cp "$cert_path/fullchain.pem" "$container:/tmp/edgebridge-certs/$rel/fullchain.pem"
+    [ -f "$cert_path/privkey.pem" ] && docker cp "$cert_path/privkey.pem" "$container:/tmp/edgebridge-certs/$rel/privkey.pem"
+  done
 done
 docker exec "$container" sh -ec \
   'cat /etc/caddy/Caddyfile /tmp/edgebridge-controller.Caddyfile /tmp/edgebridge-routes.Caddyfile > /tmp/edgebridge-merged.Caddyfile

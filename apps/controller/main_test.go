@@ -169,6 +169,17 @@ func TestAuthMiddleware(t *testing.T) {
 	}
 }
 
+func TestSettingsReportsAgentMode(t *testing.T) {
+	t.Setenv("EDGE_PROXMOX_MODE", "agent")
+	t.Setenv("PROXMOX_API_URL", "")
+	t.Setenv("PROXMOX_TOKEN_ID", "")
+	w := httptest.NewRecorder()
+	settingsHandler(w, httptest.NewRequest(http.MethodGet, "/api/v1/settings", nil))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"mode":"agent"`) || !strings.Contains(w.Body.String(), `"configured":true`) {
+		t.Fatalf("unexpected settings response: %s", w.Body.String())
+	}
+}
+
 func TestRBACRoles(t *testing.T) {
 	h := authRoles(map[string]string{"admin": "a", "operator": "o", "viewer": "v"}, "admin", "password")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
 	r := httptest.NewRequest("POST", "/api/v1/services", nil)

@@ -169,6 +169,21 @@ func (p fileProxyProvider) Ensure(s Service, upstream string) error {
 		name := safeName(s.Hostname)
 		certFile = "/tmp/edgebridge-certs/" + name + "/fullchain.pem"
 		keyFile = "/tmp/edgebridge-certs/" + name + "/privkey.pem"
+	} else if s.TLSMode == "custom" {
+		if s.CertificateID == "" {
+			return fmt.Errorf("custom certificate is not selected")
+		}
+		name := safeName(s.CertificateID)
+		hostCertFile := filepath.Join(p.dir, "certs", "custom", name, "fullchain.pem")
+		hostKeyFile := filepath.Join(p.dir, "certs", "custom", name, "privkey.pem")
+		if _, err := os.Stat(hostCertFile); err != nil {
+			return fmt.Errorf("custom certificate file is missing")
+		}
+		if _, err := os.Stat(hostKeyFile); err != nil {
+			return fmt.Errorf("custom private key file is missing")
+		}
+		certFile = "/tmp/edgebridge-certs/custom/" + name + "/fullchain.pem"
+		keyFile = "/tmp/edgebridge-certs/custom/" + name + "/privkey.pem"
 	}
 	cfg, err := caddy.RouteUpstreamWithCertificate(s.Hostname, proxyUpstream, backendTLS, certFile, keyFile)
 	if err != nil {

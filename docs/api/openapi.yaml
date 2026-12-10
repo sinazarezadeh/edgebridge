@@ -67,6 +67,17 @@ paths:
     post: {summary: Save Proxmox and Cloudflare integration settings, responses: {'200': {description: Saved}}}
   /settings/cloudflare/zones:
     get: {summary: List every Cloudflare zone permitted by the token, responses: {'200': {description: OK}, '502': {description: Cloudflare rejected the request}}}
+  /certificates:
+    get: {summary: List custom certificate metadata without private keys, responses: {'200': {description: OK}}}
+    post:
+      summary: Validate and store a custom TLS certificate and private key
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/CertificateInput'}}}}
+      responses: {'201': {description: Stored}, '400': {description: Invalid certificate or key}}
+  /certificates/{id}:
+    delete:
+      summary: Delete an unused custom certificate
+      parameters: [{in: path, name: id, required: true, schema: {type: string}}]
+      responses: {'200': {description: Deleted}, '409': {description: Certificate is in use}}
   /health: {get: {summary: Health, responses: {'200': {description: OK}}}}
 components:
   securitySchemes:
@@ -99,4 +110,12 @@ components:
         tunnel_tls: {type: boolean}
         tls_mode: {type: string, enum: [acme, custom, none]}
         cert_email: {type: string, format: email}
+        certificate_id: {type: string}
         public: {type: boolean}
+    CertificateInput:
+      type: object
+      required: [name, cert_pem, key_pem]
+      properties:
+        name: {type: string}
+        cert_pem: {type: string, description: PEM certificate chain}
+        key_pem: {type: string, description: PEM private key}

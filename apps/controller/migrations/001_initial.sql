@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS services (
   tunnel_tls BOOLEAN NOT NULL DEFAULT FALSE,
   tls_mode TEXT NOT NULL DEFAULT '',
   cert_email TEXT NOT NULL DEFAULT '',
+  certificate_id TEXT NOT NULL DEFAULT '',
   public_access BOOLEAN NOT NULL DEFAULT TRUE,
   status TEXT NOT NULL,
   error_message TEXT,

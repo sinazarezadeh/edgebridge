@@ -30,25 +30,26 @@ const (
 )
 
 type Service struct {
-	ID         string        `json:"id"`
-	Name       string        `json:"name"`
-	NodeID     string        `json:"node_id,omitempty"`
-	GuestID    string        `json:"guest_id"`
-	TargetIP   string        `json:"target_ip"`
-	Hostname   string        `json:"hostname"`
-	TargetPort int           `json:"target_port"`
-	InPort     int           `json:"in_port,omitempty"`
-	OutPort    int           `json:"out_port,omitempty"`
-	Protocol   string        `json:"protocol"`
-	TLS        bool          `json:"tls"`
-	TunnelTLS  bool          `json:"tunnel_tls"`
-	TLSMode    string        `json:"tls_mode,omitempty"`
-	CertEmail  string        `json:"cert_email,omitempty"`
-	Public     bool          `json:"public"`
-	Status     ServiceStatus `json:"status"`
-	Error      string        `json:"error,omitempty"`
-	CreatedAt  time.Time     `json:"created_at"`
-	UpdatedAt  time.Time     `json:"updated_at"`
+	ID            string        `json:"id"`
+	Name          string        `json:"name"`
+	NodeID        string        `json:"node_id,omitempty"`
+	GuestID       string        `json:"guest_id"`
+	TargetIP      string        `json:"target_ip"`
+	Hostname      string        `json:"hostname"`
+	TargetPort    int           `json:"target_port"`
+	InPort        int           `json:"in_port,omitempty"`
+	OutPort       int           `json:"out_port,omitempty"`
+	Protocol      string        `json:"protocol"`
+	TLS           bool          `json:"tls"`
+	TunnelTLS     bool          `json:"tunnel_tls"`
+	TLSMode       string        `json:"tls_mode,omitempty"`
+	CertEmail     string        `json:"cert_email,omitempty"`
+	CertificateID string        `json:"certificate_id,omitempty"`
+	Public        bool          `json:"public"`
+	Status        ServiceStatus `json:"status"`
+	Error         string        `json:"error,omitempty"`
+	CreatedAt     time.Time     `json:"created_at"`
+	UpdatedAt     time.Time     `json:"updated_at"`
 }
 type Agent struct {
 	ID            string    `json:"id"`
@@ -78,15 +79,17 @@ type AuditLog struct {
 }
 type Store struct {
 	sync.RWMutex
-	services    map[string]Service
-	agents      map[string]Agent
-	next        int
-	repo        ServiceRepository
-	proxmox     ProxmoxClient
-	provisioner Provisioner
-	jobs        map[string]Job
-	jobNext     int
-	audits      []AuditLog
+	services       map[string]Service
+	agents         map[string]Agent
+	next           int
+	repo           ServiceRepository
+	proxmox        ProxmoxClient
+	provisioner    Provisioner
+	jobs           map[string]Job
+	jobNext        int
+	audits         []AuditLog
+	certificates   map[string]Certificate
+	certificateDir string
 }
 
 func (s *Store) audit(action, resourceType, resourceID string, metadata map[string]any) {
@@ -161,7 +164,7 @@ func (s *Store) inventoryHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func NewStore() *Store {
-	return &Store{services: map[string]Service{}, agents: map[string]Agent{}, jobs: map[string]Job{}, provisioner: noopPipeline{}}
+	return &Store{services: map[string]Service{}, agents: map[string]Agent{}, jobs: map[string]Job{}, certificates: map[string]Certificate{}, provisioner: noopPipeline{}}
 }
 func (s *Store) id() string {
 	s.Lock()
@@ -206,20 +209,21 @@ func (s *Store) servicesHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Name       string `json:"name"`
-		NodeID     string `json:"node_id"`
-		GuestID    string `json:"guest_id"`
-		TargetIP   string `json:"target_ip"`
-		Hostname   string `json:"hostname"`
-		Protocol   string `json:"protocol"`
-		TargetPort int    `json:"target_port"`
-		InPort     int    `json:"in_port"`
-		OutPort    int    `json:"out_port"`
-		TLS        bool   `json:"tls"`
-		TunnelTLS  bool   `json:"tunnel_tls"`
-		TLSMode    string `json:"tls_mode"`
-		CertEmail  string `json:"cert_email"`
-		Public     bool   `json:"public"`
+		Name          string `json:"name"`
+		NodeID        string `json:"node_id"`
+		GuestID       string `json:"guest_id"`
+		TargetIP      string `json:"target_ip"`
+		Hostname      string `json:"hostname"`
+		Protocol      string `json:"protocol"`
+		TargetPort    int    `json:"target_port"`
+		InPort        int    `json:"in_port"`
+		OutPort       int    `json:"out_port"`
+		TLS           bool   `json:"tls"`
+		TunnelTLS     bool   `json:"tunnel_tls"`
+		TLSMode       string `json:"tls_mode"`
+		CertEmail     string `json:"cert_email"`
+		CertificateID string `json:"certificate_id"`
+		Public        bool   `json:"public"`
 	}
 	if err := decode(r, &in); err != nil || in.Name == "" || in.Hostname == "" {
 		writeJSON(w, 400, map[string]string{"error": "invalid_service"})
@@ -236,7 +240,7 @@ func (s *Store) servicesHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "invalid_port"})
 		return
 	}
-	svc := Service{ID: s.id(), Name: in.Name, NodeID: in.NodeID, GuestID: in.GuestID, TargetIP: in.TargetIP, Hostname: in.Hostname, TargetPort: in.TargetPort, OutPort: in.TargetPort, InPort: in.InPort, Protocol: in.Protocol, TLS: in.TLS, TunnelTLS: in.TunnelTLS, TLSMode: in.TLSMode, CertEmail: in.CertEmail, Public: in.Public, Status: Draft, CreatedAt: now, UpdatedAt: now}
+	svc := Service{ID: s.id(), Name: in.Name, NodeID: in.NodeID, GuestID: in.GuestID, TargetIP: in.TargetIP, Hostname: in.Hostname, TargetPort: in.TargetPort, OutPort: in.TargetPort, InPort: in.InPort, Protocol: in.Protocol, TLS: in.TLS, TunnelTLS: in.TunnelTLS, TLSMode: in.TLSMode, CertEmail: in.CertEmail, CertificateID: in.CertificateID, Public: in.Public, Status: Draft, CreatedAt: now, UpdatedAt: now}
 	s.Lock()
 	s.services[svc.ID] = svc
 	s.Unlock()
@@ -279,19 +283,20 @@ func (s *Store) serviceDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodPut && action == "" {
 		var in struct {
-			Name       string `json:"name"`
-			NodeID     string `json:"node_id"`
-			GuestID    string `json:"guest_id"`
-			Hostname   string `json:"hostname"`
-			TargetIP   string `json:"target_ip"`
-			TargetPort *int   `json:"target_port"`
-			InPort     *int   `json:"in_port"`
-			Protocol   string `json:"protocol"`
-			TLS        *bool  `json:"tls"`
-			TunnelTLS  *bool  `json:"tunnel_tls"`
-			TLSMode    string `json:"tls_mode"`
-			CertEmail  string `json:"cert_email"`
-			Public     *bool  `json:"public"`
+			Name          string  `json:"name"`
+			NodeID        string  `json:"node_id"`
+			GuestID       string  `json:"guest_id"`
+			Hostname      string  `json:"hostname"`
+			TargetIP      string  `json:"target_ip"`
+			TargetPort    *int    `json:"target_port"`
+			InPort        *int    `json:"in_port"`
+			Protocol      string  `json:"protocol"`
+			TLS           *bool   `json:"tls"`
+			TunnelTLS     *bool   `json:"tunnel_tls"`
+			TLSMode       string  `json:"tls_mode"`
+			CertEmail     string  `json:"cert_email"`
+			CertificateID *string `json:"certificate_id"`
+			Public        *bool   `json:"public"`
 		}
 		if decode(r, &in) != nil {
 			writeJSON(w, 400, map[string]string{"error": "invalid_json"})
@@ -326,6 +331,9 @@ func (s *Store) serviceDetail(w http.ResponseWriter, r *http.Request) {
 		}
 		if in.CertEmail != "" {
 			svc.CertEmail = in.CertEmail
+		}
+		if in.CertificateID != nil {
+			svc.CertificateID = *in.CertificateID
 		}
 		if in.TLS != nil {
 			svc.TLS = *in.TLS
@@ -736,8 +744,13 @@ func settingsHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 405, map[string]string{"error": "method_not_allowed"})
 		return
 	}
+	proxmoxMode := os.Getenv("EDGE_PROXMOX_MODE")
+	if proxmoxMode == "" {
+		proxmoxMode = "agent"
+	}
+	directProxmoxConfigured := os.Getenv("PROXMOX_API_URL") != "" && os.Getenv("PROXMOX_TOKEN_ID") != ""
 	writeJSON(w, 200, map[string]any{
-		"proxmox":    map[string]any{"configured": os.Getenv("PROXMOX_API_URL") != "" && os.Getenv("PROXMOX_TOKEN_ID") != "", "url": os.Getenv("PROXMOX_API_URL"), "token_id": os.Getenv("PROXMOX_TOKEN_ID"), "secret_configured": os.Getenv("PROXMOX_TOKEN_SECRET") != "", "insecure_tls": os.Getenv("PROXMOX_INSECURE_TLS") == "true"},
+		"proxmox":    map[string]any{"configured": directProxmoxConfigured || proxmoxMode == "agent", "mode": proxmoxMode, "url": os.Getenv("PROXMOX_API_URL"), "token_id": os.Getenv("PROXMOX_TOKEN_ID"), "secret_configured": os.Getenv("PROXMOX_TOKEN_SECRET") != "", "insecure_tls": os.Getenv("PROXMOX_INSECURE_TLS") == "true"},
 		"cloudflare": map[string]any{"configured": os.Getenv("CLOUDFLARE_API_TOKEN") != "" && (os.Getenv("CLOUDFLARE_ZONE_ID") != "" || os.Getenv("CLOUDFLARE_ACCOUNT_ID") != ""), "zone_id": os.Getenv("CLOUDFLARE_ZONE_ID"), "account_id": os.Getenv("CLOUDFLARE_ACCOUNT_ID"), "token_configured": os.Getenv("CLOUDFLARE_API_TOKEN") != "", "proxied": os.Getenv("CLOUDFLARE_PROXIED") == "true"},
 	})
 }
@@ -974,6 +987,9 @@ func main() {
 		addr = ":8080"
 	}
 	store := NewStore()
+	if runtimeDir := os.Getenv("EDGE_RUNTIME_DIR"); runtimeDir != "" {
+		store.loadCertificates(runtimeDir)
+	}
 	repo, closeRepo, err := openRepository()
 	if err != nil {
 		log.Fatal(err)
@@ -1055,6 +1071,8 @@ func main() {
 	mux.HandleFunc("/api/v1/jobs", store.jobsHandler)
 	mux.HandleFunc("/api/v1/audit-logs", store.auditHandler)
 	mux.HandleFunc("/api/v1/domains", store.domainsHandler)
+	mux.HandleFunc("/api/v1/certificates", store.certificateHandler)
+	mux.HandleFunc("/api/v1/certificates/", store.certificateHandler)
 	mux.HandleFunc("/api/v1/settings", settingsHandler)
 	mux.HandleFunc("/api/v1/settings/", settingsHandler)
 	mux.HandleFunc("/api/v1/auth/login", loginHandler(apiToken, adminUser, adminPassword))

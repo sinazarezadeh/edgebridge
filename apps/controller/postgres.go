@@ -33,7 +33,7 @@ func (r *PostgresRepository) ensureSchema(ctx context.Context) error {
 	_, err := r.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS services (
 id TEXT PRIMARY KEY, name TEXT NOT NULL, node_id TEXT NOT NULL DEFAULT '', guest_id TEXT NOT NULL DEFAULT '', target_ip INET,
 target_port INTEGER NOT NULL CHECK (target_port BETWEEN 1 AND 65535), in_port INTEGER NOT NULL DEFAULT 0, out_port INTEGER NOT NULL DEFAULT 0, protocol TEXT NOT NULL DEFAULT 'http',
-hostname TEXT NOT NULL UNIQUE, tls_enabled BOOLEAN NOT NULL DEFAULT TRUE, tunnel_tls BOOLEAN NOT NULL DEFAULT FALSE, tls_mode TEXT NOT NULL DEFAULT '', cert_email TEXT NOT NULL DEFAULT '', public_access BOOLEAN NOT NULL DEFAULT TRUE,
+hostname TEXT NOT NULL UNIQUE, tls_enabled BOOLEAN NOT NULL DEFAULT TRUE, tunnel_tls BOOLEAN NOT NULL DEFAULT FALSE, tls_mode TEXT NOT NULL DEFAULT '', cert_email TEXT NOT NULL DEFAULT '', certificate_id TEXT NOT NULL DEFAULT '', public_access BOOLEAN NOT NULL DEFAULT TRUE,
 status TEXT NOT NULL, error_message TEXT, created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL)`)
 	if err != nil {
 		return err
@@ -45,6 +45,7 @@ status TEXT NOT NULL, error_message TEXT, created_at TIMESTAMPTZ NOT NULL, updat
 		`ALTER TABLE services ADD COLUMN IF NOT EXISTS tunnel_tls BOOLEAN NOT NULL DEFAULT FALSE`,
 		`ALTER TABLE services ADD COLUMN IF NOT EXISTS tls_mode TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE services ADD COLUMN IF NOT EXISTS cert_email TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE services ADD COLUMN IF NOT EXISTS certificate_id TEXT NOT NULL DEFAULT ''`,
 	} {
 		if _, err = r.db.ExecContext(ctx, stmt); err != nil {
 			return err
@@ -55,13 +56,36 @@ status TEXT NOT NULL, error_message TEXT, created_at TIMESTAMPTZ NOT NULL, updat
 		return err
 	}
 	_, err = r.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS audit_logs (id BIGSERIAL PRIMARY KEY,actor_id TEXT,action TEXT NOT NULL,resource_type TEXT NOT NULL,resource_id TEXT NOT NULL,metadata JSONB NOT NULL DEFAULT '{}'::jsonb,created_at TIMESTAMPTZ NOT NULL)`)
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	_, err = r.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS domains (hostname TEXT PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`)
 	return err
 }
-func (r *PostgresRepository) ListDomains() ([]string, error) { rows,err:=r.db.Query(`SELECT hostname FROM domains ORDER BY hostname`); if err!=nil{return nil,err}; defer rows.Close(); out:=[]string{}; for rows.Next(){var x string;if err:=rows.Scan(&x);err!=nil{return nil,err};out=append(out,x)};return out,rows.Err() }
-func (r *PostgresRepository) SaveDomain(x string) error { _,err:=r.db.Exec(`INSERT INTO domains(hostname) VALUES($1) ON CONFLICT DO NOTHING`,x);return err }
-func (r *PostgresRepository) DeleteDomain(x string) error { _,err:=r.db.Exec(`DELETE FROM domains WHERE hostname=$1`,x);return err }
+func (r *PostgresRepository) ListDomains() ([]string, error) {
+	rows, err := r.db.Query(`SELECT hostname FROM domains ORDER BY hostname`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var x string
+		if err := rows.Scan(&x); err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}
+func (r *PostgresRepository) SaveDomain(x string) error {
+	_, err := r.db.Exec(`INSERT INTO domains(hostname) VALUES($1) ON CONFLICT DO NOTHING`, x)
+	return err
+}
+func (r *PostgresRepository) DeleteDomain(x string) error {
+	_, err := r.db.Exec(`DELETE FROM domains WHERE hostname=$1`, x)
+	return err
+}
 
 func (r *PostgresRepository) ListAuditLogs() ([]AuditLog, error) {
 	rows, err := r.db.Query(`SELECT id,COALESCE(actor_id,''),action,resource_type,resource_id,metadata,created_at FROM audit_logs ORDER BY created_at DESC LIMIT 1000`)
@@ -109,7 +133,7 @@ func (r *PostgresRepository) SaveJob(j Job) error {
 }
 
 func (r *PostgresRepository) ListServices() ([]Service, error) {
-	rows, err := r.db.Query(`SELECT id,name,node_id,guest_id,COALESCE(host(target_ip),''),hostname,target_port,in_port,out_port,protocol,tls_enabled,tunnel_tls,tls_mode,cert_email,public_access,status,COALESCE(error_message,''),created_at,updated_at FROM services ORDER BY created_at DESC`)
+	rows, err := r.db.Query(`SELECT id,name,node_id,guest_id,COALESCE(host(target_ip),''),hostname,target_port,in_port,out_port,protocol,tls_enabled,tunnel_tls,tls_mode,cert_email,certificate_id,public_access,status,COALESCE(error_message,''),created_at,updated_at FROM services ORDER BY created_at DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +141,7 @@ func (r *PostgresRepository) ListServices() ([]Service, error) {
 	out := []Service{}
 	for rows.Next() {
 		var x Service
-		if err := rows.Scan(&x.ID, &x.Name, &x.NodeID, &x.GuestID, &x.TargetIP, &x.Hostname, &x.TargetPort, &x.InPort, &x.OutPort, &x.Protocol, &x.TLS, &x.TunnelTLS, &x.TLSMode, &x.CertEmail, &x.Public, &x.Status, &x.Error, &x.CreatedAt, &x.UpdatedAt); err != nil {
+		if err := rows.Scan(&x.ID, &x.Name, &x.NodeID, &x.GuestID, &x.TargetIP, &x.Hostname, &x.TargetPort, &x.InPort, &x.OutPort, &x.Protocol, &x.TLS, &x.TunnelTLS, &x.TLSMode, &x.CertEmail, &x.CertificateID, &x.Public, &x.Status, &x.Error, &x.CreatedAt, &x.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, x)
@@ -126,11 +150,11 @@ func (r *PostgresRepository) ListServices() ([]Service, error) {
 }
 func (r *PostgresRepository) GetService(id string) (Service, error) {
 	var x Service
-	err := r.db.QueryRow(`SELECT id,name,node_id,guest_id,COALESCE(host(target_ip),''),hostname,target_port,in_port,out_port,protocol,tls_enabled,tunnel_tls,tls_mode,cert_email,public_access,status,COALESCE(error_message,''),created_at,updated_at FROM services WHERE id=$1`, id).Scan(&x.ID, &x.Name, &x.NodeID, &x.GuestID, &x.TargetIP, &x.Hostname, &x.TargetPort, &x.InPort, &x.OutPort, &x.Protocol, &x.TLS, &x.TunnelTLS, &x.TLSMode, &x.CertEmail, &x.Public, &x.Status, &x.Error, &x.CreatedAt, &x.UpdatedAt)
+	err := r.db.QueryRow(`SELECT id,name,node_id,guest_id,COALESCE(host(target_ip),''),hostname,target_port,in_port,out_port,protocol,tls_enabled,tunnel_tls,tls_mode,cert_email,certificate_id,public_access,status,COALESCE(error_message,''),created_at,updated_at FROM services WHERE id=$1`, id).Scan(&x.ID, &x.Name, &x.NodeID, &x.GuestID, &x.TargetIP, &x.Hostname, &x.TargetPort, &x.InPort, &x.OutPort, &x.Protocol, &x.TLS, &x.TunnelTLS, &x.TLSMode, &x.CertEmail, &x.CertificateID, &x.Public, &x.Status, &x.Error, &x.CreatedAt, &x.UpdatedAt)
 	return x, err
 }
 func (r *PostgresRepository) SaveService(x Service) error {
-	_, err := r.db.Exec(`INSERT INTO services(id,name,node_id,guest_id,target_ip,hostname,target_port,in_port,out_port,protocol,tls_enabled,tunnel_tls,tls_mode,cert_email,public_access,status,error_message,created_at,updated_at) VALUES($1,$2,$3,$4,NULLIF($5,'')::inet,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,NULLIF($17,''),$18,$19) ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,node_id=EXCLUDED.node_id,guest_id=EXCLUDED.guest_id,target_ip=EXCLUDED.target_ip,hostname=EXCLUDED.hostname,target_port=EXCLUDED.target_port,in_port=EXCLUDED.in_port,out_port=EXCLUDED.out_port,protocol=EXCLUDED.protocol,tls_enabled=EXCLUDED.tls_enabled,tunnel_tls=EXCLUDED.tunnel_tls,tls_mode=EXCLUDED.tls_mode,cert_email=EXCLUDED.cert_email,public_access=EXCLUDED.public_access,status=EXCLUDED.status,error_message=EXCLUDED.error_message,updated_at=EXCLUDED.updated_at`, x.ID, x.Name, x.NodeID, x.GuestID, x.TargetIP, x.Hostname, x.TargetPort, x.InPort, x.OutPort, x.Protocol, x.TLS, x.TunnelTLS, x.TLSMode, x.CertEmail, x.Public, string(x.Status), x.Error, x.CreatedAt, x.UpdatedAt)
+	_, err := r.db.Exec(`INSERT INTO services(id,name,node_id,guest_id,target_ip,hostname,target_port,in_port,out_port,protocol,tls_enabled,tunnel_tls,tls_mode,cert_email,certificate_id,public_access,status,error_message,created_at,updated_at) VALUES($1,$2,$3,$4,NULLIF($5,'')::inet,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,NULLIF($17,''),$18,$19,$20) ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,node_id=EXCLUDED.node_id,guest_id=EXCLUDED.guest_id,target_ip=EXCLUDED.target_ip,hostname=EXCLUDED.hostname,target_port=EXCLUDED.target_port,in_port=EXCLUDED.in_port,out_port=EXCLUDED.out_port,protocol=EXCLUDED.protocol,tls_enabled=EXCLUDED.tls_enabled,tunnel_tls=EXCLUDED.tunnel_tls,tls_mode=EXCLUDED.tls_mode,cert_email=EXCLUDED.cert_email,certificate_id=EXCLUDED.certificate_id,public_access=EXCLUDED.public_access,status=EXCLUDED.status,error_message=EXCLUDED.error_message,updated_at=EXCLUDED.updated_at`, x.ID, x.Name, x.NodeID, x.GuestID, x.TargetIP, x.Hostname, x.TargetPort, x.InPort, x.OutPort, x.Protocol, x.TLS, x.TunnelTLS, x.TLSMode, x.CertEmail, x.CertificateID, x.Public, string(x.Status), x.Error, x.CreatedAt, x.UpdatedAt)
 	return err
 }
 func (r *PostgresRepository) DeleteService(id string) error {

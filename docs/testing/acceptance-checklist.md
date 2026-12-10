@@ -23,6 +23,7 @@ or runtime observation exists; `PENDING` must not be described as complete.
 - [x] Proxy mode uses Caddy when `in_port` is empty
 - [x] Explicit service update endpoint resets the service to Draft
 - [x] Service editor exposes routing, public/guest ports and public/tunnel TLS settings
+- [x] Custom certificate API validates matching PEM/key pairs and keeps private keys out of responses
 - [ ] Full RBAC authorization matrix tested for every mutating endpoint
 - [ ] Idempotency-Key behavior implemented and tested for create/publish/delete
 - [ ] Rate limiting and API request correlation IDs
@@ -49,6 +50,7 @@ or runtime observation exists; `PENDING` must not be described as complete.
 - [x] Direct TCP mapping `8096 -> 8096` was verified against CT100
 - [x] Direct-port DNS record is DNS-only when a non-Cloudflare port is used
 - [x] Cloudflare proxy is automatically limited to Cloudflare-supported ports
+- [x] Certificates menu supports custom certificate inventory, upload and safe deletion
 - [x] Caddy upstream Host compatibility is covered for guests such as Jellyfin
 - [ ] Reboot VPS and verify automatic tunnel recovery
 - [ ] Reboot Proxmox node and verify automatic tunnel recovery
