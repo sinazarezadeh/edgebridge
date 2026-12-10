@@ -2,12 +2,15 @@ package main
 
 import (
 	"bytes"
+	"crypto/tls"
 	"encoding/json"
+	"fmt"
+	"io"
 	"log"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
-	"os/exec"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -119,53 +122,70 @@ func postInventory(controller, agentID, nodeID, token string, client *http.Clien
 }
 
 func discoverGuests(nodeID string) []guest {
-	var out []guest
-	if raw, err := exec.Command("pvesh", "get", "/nodes/"+nodeID+"/lxc", "--output-format", "json").Output(); err == nil {
-		var rows []struct {
-			VMID   int    `json:"vmid"`
-			Name   string `json:"name"`
-			Status string `json:"status"`
+	base, tokenID, tokenSecret := os.Getenv("PROXMOX_API_URL"), os.Getenv("PROXMOX_TOKEN_ID"), os.Getenv("PROXMOX_TOKEN_SECRET")
+	if base == "" || tokenID == "" || tokenSecret == "" {
+		return nil
+	}
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: os.Getenv("PROXMOX_INSECURE_TLS") == "true"}
+	c := &http.Client{Transport: t, Timeout: 15 * time.Second}
+	get := func(path string, out any) error {
+		req, _ := http.NewRequest(http.MethodGet, strings.TrimRight(base, "/")+path, nil)
+		req.Header.Set("Authorization", "PVEAPIToken="+tokenID+"="+tokenSecret)
+		resp, e := c.Do(req)
+		if e != nil {
+			return e
 		}
-		if json.Unmarshal(raw, &rows) == nil {
-			for _, x := range rows {
-				g := guest{ID: strconv.Itoa(x.VMID), NodeID: nodeID, Type: "lxc", Name: x.Name, Status: x.Status}
-				g.IP = guestIP(g.ID)
-				out = append(out, g)
-			}
+		defer resp.Body.Close()
+		if resp.StatusCode/100 != 2 {
+			return fmt.Errorf("proxmox %s", resp.Status)
+		}
+		raw, _ := io.ReadAll(resp.Body)
+		var env struct {
+			Data json.RawMessage `json:"data"`
+		}
+		if json.Unmarshal(raw, &env) != nil {
+			return fmt.Errorf("invalid proxmox response")
+		}
+		return json.Unmarshal(env.Data, out)
+	}
+	var l []struct {
+		VMID         int `json:"vmid"`
+		Name, Status string
+	}
+	var q []struct {
+		VMID         int `json:"vmid"`
+		Name, Status string
+	}
+	var out []guest
+	if get("/api2/json/nodes/"+url.PathEscape(nodeID)+"/lxc", &l) == nil {
+		for _, x := range l {
+			g := guest{ID: fmt.Sprint(x.VMID), NodeID: nodeID, Type: "lxc", Name: x.Name, Status: x.Status}
+			g.IP = guestIP(get, nodeID, g.ID)
+			out = append(out, g)
 		}
 	}
-	if raw, err := exec.Command("pvesh", "get", "/nodes/"+nodeID+"/qemu", "--output-format", "json").Output(); err == nil {
-		var rows []struct {
-			VMID   int    `json:"vmid"`
-			Name   string `json:"name"`
-			Status string `json:"status"`
-		}
-		if json.Unmarshal(raw, &rows) == nil {
-			for _, x := range rows {
-				out = append(out, guest{ID: strconv.Itoa(x.VMID), NodeID: nodeID, Type: "qemu", Name: x.Name, Status: x.Status})
-			}
+	if get("/api2/json/nodes/"+url.PathEscape(nodeID)+"/qemu", &q) == nil {
+		for _, x := range q {
+			out = append(out, guest{ID: fmt.Sprint(x.VMID), NodeID: nodeID, Type: "qemu", Name: x.Name, Status: x.Status})
 		}
 	}
 	return out
 }
 
-func guestIP(id string) string {
-	raw, err := exec.Command("pct", "exec", id, "--", "ip", "-j", "addr", "show").Output()
-	if err != nil {
+func guestIP(get func(string, any) error, nodeID, id string) string {
+	var rows []struct {
+		Addresses []struct {
+			IP string `json:"ip-address"`
+		} `json:"ip-addresses"`
+	}
+	if get("/api2/json/nodes/"+url.PathEscape(nodeID)+"/lxc/"+url.PathEscape(id)+"/interfaces", &rows) != nil {
 		return ""
 	}
-	var ifaces []struct {
-		AddrInfo []struct {
-			Local string `json:"local"`
-		} `json:"addr_info"`
-	}
-	if json.Unmarshal(raw, &ifaces) != nil {
-		return ""
-	}
-	for _, in := range ifaces {
-		for _, a := range in.AddrInfo {
-			if !strings.HasPrefix(a.Local, "127.") && !strings.HasPrefix(a.Local, "169.254.") && strings.Contains(a.Local, ".") {
-				return a.Local
+	for _, row := range rows {
+		for _, a := range row.Addresses {
+			if net.ParseIP(a.IP) != nil && !strings.HasPrefix(a.IP, "127.") && !strings.HasPrefix(a.IP, "169.254.") {
+				return a.IP
 			}
 		}
 	}

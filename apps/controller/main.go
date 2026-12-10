@@ -405,6 +405,30 @@ func (s *Store) reconcile(id string) {
 			}
 		}
 	}
+	if svc.GuestID != "" && svc.TargetIP == "" {
+		s.RLock()
+		for _, a := range s.agents {
+			for _, g := range a.Inventory {
+				if g.ID == svc.GuestID && (svc.NodeID == "" || g.NodeID == svc.NodeID) {
+					svc.TargetIP = g.IP
+					if svc.NodeID == "" {
+						svc.NodeID = g.NodeID
+					}
+					break
+				}
+			}
+		}
+		s.RUnlock()
+		if svc.TargetIP != "" {
+			if s.repo != nil {
+				_ = s.repo.SaveService(svc)
+			} else {
+				s.Lock()
+				s.services[id] = svc
+				s.Unlock()
+			}
+		}
+	}
 	var jobID string
 	s.Lock()
 	var runningJob Job

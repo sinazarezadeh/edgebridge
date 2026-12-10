@@ -7,6 +7,7 @@ Wants=network-online.target
 Type=simple
 User=root
 EnvironmentFile=-/etc/edgebridge/agent.env
+EnvironmentFile=-/etc/edgebridge/proxmox.env
 ExecStart=/usr/local/bin/edgebridge-agent
 Restart=always
 RestartSec=5
