@@ -46,9 +46,9 @@ type service struct {
 	Status     string `json:"status"`
 }
 type tunnelManager struct {
-	mu                         sync.Mutex
-	running                    map[string]bool
-	binary, dir, remote, token string
+	mu                                   sync.Mutex
+	running                              map[string]bool
+	binary, dir, remote, token, apiToken string
 }
 
 func (m *tunnelManager) sync(controller, agentID string, client *http.Client) {
@@ -56,8 +56,8 @@ func (m *tunnelManager) sync(controller, agentID string, client *http.Client) {
 	if err != nil {
 		return
 	}
-	if m.token != "" {
-		req.Header.Set("Authorization", "Bearer "+m.token)
+	if m.apiToken != "" {
+		req.Header.Set("Authorization", "Bearer "+m.apiToken)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -126,8 +126,8 @@ func (m *tunnelManager) report(client *http.Client, controller, serviceID, statu
 	b, _ := json.Marshal(map[string]string{"service_id": serviceID, "status": status, "error": message})
 	req, _ := http.NewRequest(http.MethodPost, controller+"/api/v1/agents/"+url.PathEscape(os.Getenv("EDGE_AGENT_ID"))+"/report", bytes.NewReader(b))
 	req.Header.Set("Content-Type", "application/json")
-	if m.token != "" {
-		req.Header.Set("Authorization", "Bearer "+m.token)
+	if m.apiToken != "" {
+		req.Header.Set("Authorization", "Bearer "+m.apiToken)
 	}
 	if resp, err := client.Do(req); err == nil {
 		resp.Body.Close()
@@ -179,6 +179,7 @@ func main() {
 	defer rotation.Stop()
 	enrollToken := os.Getenv("EDGE_AGENT_ENROLL_TOKEN")
 	tunnels := &tunnelManager{running: map[string]bool{}, binary: os.Getenv("RATHOLE_BINARY"), dir: os.Getenv("EDGE_RUNTIME_DIR"), remote: os.Getenv("RATHOLE_REMOTE_ADDR"), token: os.Getenv("RATHOLE_TOKEN")}
+	tunnels.apiToken = token
 	if tunnels.dir == "" {
 		tunnels.dir = "/var/lib/edgebridge"
 	}
