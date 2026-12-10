@@ -12,7 +12,11 @@ import (
 	"time"
 )
 
-type heartbeat struct{ ID, NodeID, Version string }
+type heartbeat struct {
+	ID      string `json:"id"`
+	NodeID  string `json:"node_id"`
+	Version string `json:"version"`
+}
 type guest struct {
 	ID     string `json:"id"`
 	NodeID string `json:"node_id"`
@@ -107,6 +111,10 @@ func postInventory(controller, agentID, nodeID, token string, client *http.Clien
 		return
 	}
 	resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		log.Printf("inventory report rejected: HTTP %s", resp.Status)
+		return
+	}
 	log.Printf("inventory reported: %d guests", len(guests))
 }
 
