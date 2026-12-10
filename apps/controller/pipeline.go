@@ -37,7 +37,13 @@ func (p Pipeline) Provision(s Service) error {
 		return fmt.Errorf("tunnel: %w", err)
 	}
 	upstream := s.TargetIP + ":" + strconv.Itoa(s.TargetPort)
-	if err := p.Proxy.Ensure(s, upstream); err != nil {
+	// An explicit public port means direct TCP publishing. Caddy/443 is only
+	// used for services that leave the public port empty (HTTP/TLS proxy mode).
+	if s.InPort > 0 {
+		// Remove a stale proxy route if this service was previously published
+		// through Caddy and was later switched to direct-port mode.
+		_ = p.Proxy.Remove(s)
+	} else if err := p.Proxy.Ensure(s, upstream); err != nil {
 		_ = p.Tunnel.Remove(s)
 		return fmt.Errorf("proxy: %w", err)
 	}
