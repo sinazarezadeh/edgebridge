@@ -805,6 +805,28 @@ func main() {
 			}
 		}
 	}
+	if p, ok := store.provisioner.(Pipeline); ok {
+		if proxy, ok := p.Proxy.(fileProxyProvider); ok && proxy.certs != nil {
+			go func(manager *certificateManager) {
+				ticker := time.NewTicker(12 * time.Hour)
+				defer ticker.Stop()
+				for range ticker.C {
+					services, e := store.repo.ListServices()
+					if e != nil {
+						log.Printf("certificate renewal scan failed: %v", e)
+						continue
+					}
+					for _, svc := range services {
+						if svc.Status == Active && svc.TLSMode == "wildcard" {
+							if _, _, e = manager.Ensure(svc.Hostname, svc.CertEmail); e != nil {
+								log.Printf("certificate renewal failed for %s: %v", svc.Hostname, e)
+							}
+						}
+					}
+				}
+			}(proxy.certs)
+		}
+	}
 	defer closeRepo()
 	apiToken := os.Getenv("EDGE_API_TOKEN")
 	adminUser := os.Getenv("EDGE_ADMIN_USER")
