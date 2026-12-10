@@ -43,15 +43,32 @@ func RouteConfig(r Route) (string, error) {
 }
 
 func ClientConfig(remoteAddr, token string, r Route) (string, error) {
+	transport := "tcp"
+	if r.TLS {
+		transport = "tls"
+	}
+	return ClientConfigWithTransport(remoteAddr, token, r, transport, "")
+}
+
+func ClientConfigWithTransport(remoteAddr, token string, r Route, transport, remotePublicKey string) (string, error) {
 	if err := ValidateRoute(r); err != nil {
 		return "", err
 	}
 	if remoteAddr == "" || token == "" {
 		return "", fmt.Errorf("remote address and token are required")
 	}
-	transport := "tcp"
-	if r.TLS {
-		transport = "tls"
+	if transport == "" {
+		transport = "tcp"
 	}
-	return fmt.Sprintf("[client]\nremote_addr = \"%s\"\n[client.transport]\ntype = \"%s\"\n[client.transport.tcp]\nkeepalive_secs = 30\n[client.transport.tls]\n\n[client.services.%s]\ntoken = \"%s\"\nlocal_addr = \"%s:%d\"\n", remoteAddr, transport, r.Name, token, r.TargetIP, r.TargetPort), nil
+	if transport != "tcp" && transport != "tls" && transport != "noise" {
+		return "", fmt.Errorf("unsupported transport")
+	}
+	security := ""
+	if transport == "noise" {
+		if remotePublicKey == "" {
+			return "", fmt.Errorf("noise remote public key is required")
+		}
+		security = fmt.Sprintf("[client.transport.noise]\nremote_public_key = \"%s\"\n", remotePublicKey)
+	}
+	return fmt.Sprintf("[client]\nremote_addr = \"%s\"\n[client.transport]\ntype = \"%s\"\n[client.transport.tcp]\nkeepalive_secs = 30\n%s[client.services.%s]\ntoken = \"%s\"\nlocal_addr = \"%s:%d\"\n", remoteAddr, transport, security, r.Name, token, r.TargetIP, r.TargetPort), nil
 }

@@ -84,7 +84,13 @@ func (m *tunnelManager) sync(controller, agentID string, client *http.Client) {
 		if route.ListenPort == 0 {
 			route.ListenPort = 18000 + len(s.ID)%1000
 		}
-		cfg, err := rathole.ClientConfig(m.remote, m.token, route)
+		var cfg string
+		var err error
+		if transport := os.Getenv("RATHOLE_TRANSPORT"); transport != "" {
+			cfg, err = rathole.ClientConfigWithTransport(m.remote, m.token, route, transport, os.Getenv("RATHOLE_NOISE_REMOTE_PUBLIC_KEY"))
+		} else {
+			cfg, err = rathole.ClientConfig(m.remote, m.token, route)
+		}
 		if err != nil {
 			m.report(client, controller, s.ID, "Failed", err.Error())
 			continue

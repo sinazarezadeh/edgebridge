@@ -783,6 +783,7 @@ func main() {
 			p.Tunnel = &fileServerTunnelProvider{
 				dir: runtimeDir, bind: os.Getenv("RATHOLE_SERVER_BIND"),
 				token: os.Getenv("RATHOLE_TOKEN"), binary: os.Getenv("RATHOLE_BINARY"),
+				transport: os.Getenv("RATHOLE_TRANSPORT"), noisePrivateKey: os.Getenv("RATHOLE_NOISE_PRIVATE_KEY"),
 				supervisor: newProcessSupervisor(), routes: map[string]string{},
 			}
 			store.provisioner = p

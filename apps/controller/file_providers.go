@@ -21,10 +21,10 @@ type fileTunnelProvider struct {
 // is deployed on the VPS. Keeping this here makes Rathole an explicit runtime
 // subsystem while the Agent remains the only component that runs client-side.
 type fileServerTunnelProvider struct {
-	dir, bind, token, binary string
-	supervisor               *processSupervisor
-	mu                       sync.Mutex
-	routes                   map[string]string
+	dir, bind, token, binary, transport, noisePrivateKey string
+	supervisor                                           *processSupervisor
+	mu                                                   sync.Mutex
+	routes                                               map[string]string
 }
 
 func (p *fileServerTunnelProvider) Ensure(s Service) error {
@@ -45,7 +45,17 @@ func (p *fileServerTunnelProvider) Ensure(s Service) error {
 	}
 	p.routes[s.ID] = fmt.Sprintf("[server.services.%s]\ntoken = \"%s\"\nbind_addr = \"0.0.0.0:%d\"\n", safeName(s.ID), p.token, port)
 	var b strings.Builder
-	fmt.Fprintf(&b, "[server]\nbind_addr = \"%s:2333\"\n[server.transport]\ntype = \"tcp\"\n[server.transport.tcp]\nkeepalive_secs = 30\n", p.bind)
+	transport := p.transport
+	if transport == "" {
+		transport = "tcp"
+	}
+	fmt.Fprintf(&b, "[server]\nbind_addr = \"%s:2333\"\n[server.transport]\ntype = \"%s\"\n[server.transport.tcp]\nkeepalive_secs = 30\n", p.bind, transport)
+	if transport == "noise" {
+		if p.noisePrivateKey == "" {
+			return fmt.Errorf("noise private key is required")
+		}
+		fmt.Fprintf(&b, "[server.transport.noise]\nlocal_private_key = \"%s\"\n", p.noisePrivateKey)
+	}
 	keys := make([]string, 0, len(p.routes))
 	for k := range p.routes {
 		keys = append(keys, k)
@@ -83,7 +93,12 @@ func (p fileTunnelProvider) Ensure(s Service) error {
 	var cfg string
 	var err error
 	if p.remote != "" {
-		cfg, err = rathole.ClientConfig(p.remote, p.token, route)
+		transport := os.Getenv("RATHOLE_TRANSPORT")
+		if transport != "" {
+			cfg, err = rathole.ClientConfigWithTransport(p.remote, p.token, route, transport, os.Getenv("RATHOLE_NOISE_REMOTE_PUBLIC_KEY"))
+		} else {
+			cfg, err = rathole.ClientConfig(p.remote, p.token, route)
+		}
 	} else {
 		cfg, err = rathole.RouteConfig(route)
 	}
