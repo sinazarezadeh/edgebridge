@@ -14,3 +14,10 @@ func TestClientConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestNoiseClientConfig(t *testing.T) {
+	x, err := ClientConfigWithTransport("vps.example.com:2333", "secret", Route{Name: "svc", ListenPort: 18080, TargetIP: "192.168.1.10", TargetPort: 80}, "noise", "public-key")
+	if err != nil || len(x) == 0 {
+		t.Fatal(err)
+	}
+}
