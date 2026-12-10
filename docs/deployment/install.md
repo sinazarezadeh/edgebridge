@@ -15,7 +15,7 @@ host synchronizer for the existing Caddy container. It does not stop or replace
 Nginx/Caddy. Set `CADDY_UPSTREAM_HOST` to the existing Caddy container's Docker
 bridge gateway before starting the VPS compose stack.
 
-## 2. Install the Proxmox panel bridge
+## 2. Install the Proxmox Agent and panel bridge
 
 The current Proxmox VE web UI does not expose a stable third-party UI plugin
 hook. The bridge is therefore an explicit, reversible overlay installer: it
@@ -24,7 +24,10 @@ an uninstall script. This is intentionally isolated from Proxmox API and
 storage files.
 
 ```sh
-sudo sh deploy/proxmox/install.sh http://127.0.0.1:8080
+sudo sh deploy/proxmox/install-agent.sh /tmp/edgebridge-agent \
+  https://vps.example.com:18081 pve-h-s1 h-s1 \
+  '<EDGE_API_TOKEN>' vps.example.com:2333 '<RATHOLE_TOKEN>' '<NOISE_PUBLIC_KEY>'
+sudo sh deploy/proxmox/install.sh https://vps.example.com:18081
 ```
 
 For a remote Controller, use its HTTPS URL. Reload the browser with Ctrl+F5.

@@ -25,10 +25,13 @@ On the VPS (Nginx on 80/443 is left running):
 sudo sh deploy/vps/install.sh 203.0.113.10 'replace-with-a-long-random-token'
 ```
 
-On the Proxmox node, after cloning this repository:
+On the Proxmox node, install the Agent and then the panel bridge:
 
 ```sh
-sudo sh deploy/proxmox/install.sh http://127.0.0.1:8080
+sudo sh deploy/proxmox/install-agent.sh /path/to/edgebridge-agent \
+  https://vps.example.com:18081 pve-h-s1 h-s1 '<EDGE_API_TOKEN>' \
+  vps.example.com:2333 '<RATHOLE_TOKEN>' '<NOISE_PUBLIC_KEY>'
+sudo sh deploy/proxmox/install.sh https://vps.example.com:18081
 ```
 
 Then start the Controller with PostgreSQL and open the native Proxmox panel.

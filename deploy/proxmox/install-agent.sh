@@ -1,0 +1,46 @@
+#!/bin/sh
+set -eu
+
+[ "$(id -u)" = 0 ] || { echo 'Run as root.' >&2; exit 1; }
+SOURCE="${1:?Usage: install-agent.sh AGENT_BINARY_OR_URL CONTROLLER_URL AGENT_ID NODE_ID API_TOKEN RATHOLE_REMOTE_ADDR RATHOLE_TOKEN NOISE_PUBLIC_KEY [PROXMOX_ENV]}"
+CONTROLLER_URL="${2:?missing Controller URL}"
+AGENT_ID="${3:?missing Agent ID}"
+NODE_ID="${4:?missing node ID}"
+API_TOKEN="${5:?missing API token}"
+REMOTE_ADDR="${6:?missing Rathole address}"
+RATHOLE_TOKEN="${7:?missing Rathole token}"
+NOISE_PUBLIC_KEY="${8:?missing Rathole Noise public key}"
+PROXMOX_ENV="${9:-/etc/edgebridge/proxmox.env}"
+
+install -d -m 0700 /etc/edgebridge /var/lib/edgebridge
+case "$SOURCE" in
+  http://*|https://*) curl -fsSL "$SOURCE" -o /usr/local/bin/edgebridge-agent ;;
+  *) install -m 0755 "$SOURCE" /usr/local/bin/edgebridge-agent ;;
+esac
+cat > /etc/edgebridge/agent.env <<EOF
+EDGE_CONTROLLER_URL=$CONTROLLER_URL
+EDGE_AGENT_ID=$AGENT_ID
+EDGE_NODE_ID=$NODE_ID
+EDGE_API_TOKEN=$API_TOKEN
+RATHOLE_BINARY=/usr/local/bin/rathole
+RATHOLE_REMOTE_ADDR=$REMOTE_ADDR
+RATHOLE_TOKEN=$RATHOLE_TOKEN
+RATHOLE_TRANSPORT=noise
+RATHOLE_NOISE_REMOTE_PUBLIC_KEY=$NOISE_PUBLIC_KEY
+EDGE_RUNTIME_DIR=/var/lib/edgebridge
+EOF
+chmod 0600 /etc/edgebridge/agent.env
+
+if [ ! -f "$PROXMOX_ENV" ]; then
+  echo "Missing $PROXMOX_ENV; create it with PROXMOX_API_URL, PROXMOX_TOKEN_ID and PROXMOX_TOKEN_SECRET." >&2
+  exit 1
+fi
+if [ "$PROXMOX_ENV" != "/etc/edgebridge/proxmox.env" ]; then
+  install -m 0600 "$PROXMOX_ENV" /etc/edgebridge/proxmox.env
+else
+  chmod 0600 /etc/edgebridge/proxmox.env
+fi
+install -m 0644 "$(dirname "$0")/../systemd/edgebridge-agent.service" /etc/systemd/system/edgebridge-agent.service
+systemctl daemon-reload
+systemctl enable --now edgebridge-agent.service
+echo 'EdgeBridge Agent installed and started.'
