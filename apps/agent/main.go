@@ -11,8 +11,13 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/edgebridge/edgebridge/integrations/rathole"
 )
 
 type heartbeat struct {
@@ -27,6 +32,118 @@ type guest struct {
 	Name   string `json:"name"`
 	Status string `json:"status"`
 	IP     string `json:"ip,omitempty"`
+}
+
+type desiredState struct {
+	Services []service `json:"services"`
+}
+type service struct {
+	ID         string `json:"id"`
+	TargetIP   string `json:"target_ip"`
+	TargetPort int    `json:"target_port"`
+	InPort     int    `json:"in_port"`
+	TunnelTLS  bool   `json:"tunnel_tls"`
+	Status     string `json:"status"`
+}
+type tunnelManager struct {
+	mu                         sync.Mutex
+	running                    map[string]bool
+	binary, dir, remote, token string
+}
+
+func (m *tunnelManager) sync(controller, agentID string, client *http.Client) {
+	req, err := http.NewRequest(http.MethodGet, controller+"/api/v1/agents/"+url.PathEscape(agentID)+"/desired-state", nil)
+	if err != nil {
+		return
+	}
+	if m.token != "" {
+		req.Header.Set("Authorization", "Bearer "+m.token)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		log.Printf("desired state failed: %v", err)
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		log.Printf("desired state rejected: HTTP %s", resp.Status)
+		return
+	}
+	var state desiredState
+	if err := json.NewDecoder(resp.Body).Decode(&state); err != nil {
+		log.Printf("desired state decode failed: %v", err)
+		return
+	}
+	wanted := map[string]bool{}
+	for _, s := range state.Services {
+		if s.Status != "Active" && s.Status != "Provisioning" || s.TargetIP == "" || s.TargetPort < 1 {
+			continue
+		}
+		wanted[s.ID] = true
+		route := rathole.Route{Name: s.ID, ListenPort: s.InPort, TargetIP: s.TargetIP, TargetPort: s.TargetPort, TLS: s.TunnelTLS}
+		if route.ListenPort == 0 {
+			route.ListenPort = 18000 + len(s.ID)%1000
+		}
+		cfg, err := rathole.ClientConfig(m.remote, m.token, route)
+		if err != nil {
+			m.report(client, controller, s.ID, "Failed", err.Error())
+			continue
+		}
+		if err := os.MkdirAll(m.dir, 0700); err != nil {
+			m.report(client, controller, s.ID, "Failed", err.Error())
+			continue
+		}
+		path := filepath.Join(m.dir, "tunnel-"+safeName(s.ID)+".toml")
+		if err := os.WriteFile(path, []byte(cfg), 0600); err != nil {
+			m.report(client, controller, s.ID, "Failed", err.Error())
+			continue
+		}
+		m.mu.Lock()
+		active := m.running[s.ID]
+		m.mu.Unlock()
+		if !active && m.binary != "" {
+			cmd := exec.Command(m.binary, "--client", path)
+			if err := cmd.Start(); err != nil {
+				m.report(client, controller, s.ID, "Failed", err.Error())
+				continue
+			}
+			m.mu.Lock()
+			m.running[s.ID] = true
+			m.mu.Unlock()
+			go func(id string, c *exec.Cmd) {
+				if err := c.Wait(); err != nil {
+					log.Printf("tunnel %s exited: %v", id, err)
+				}
+				m.mu.Lock()
+				delete(m.running, id)
+				m.mu.Unlock()
+			}(s.ID, cmd)
+		}
+		m.report(client, controller, s.ID, "Active", "")
+	}
+}
+func (m *tunnelManager) report(client *http.Client, controller, serviceID, status, message string) {
+	b, _ := json.Marshal(map[string]string{"service_id": serviceID, "status": status, "error": message})
+	req, _ := http.NewRequest(http.MethodPost, controller+"/api/v1/agents/"+url.PathEscape(os.Getenv("EDGE_AGENT_ID"))+"/report", bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	if m.token != "" {
+		req.Header.Set("Authorization", "Bearer "+m.token)
+	}
+	if resp, err := client.Do(req); err == nil {
+		resp.Body.Close()
+	}
+}
+func safeName(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() == 0 {
+		return "service"
+	}
+	return b.String()
 }
 
 func main() {
@@ -61,6 +178,10 @@ func main() {
 	rotation := time.NewTicker(6 * time.Hour)
 	defer rotation.Stop()
 	enrollToken := os.Getenv("EDGE_AGENT_ENROLL_TOKEN")
+	tunnels := &tunnelManager{running: map[string]bool{}, binary: os.Getenv("RATHOLE_BINARY"), dir: os.Getenv("EDGE_RUNTIME_DIR"), remote: os.Getenv("RATHOLE_REMOTE_ADDR"), token: os.Getenv("RATHOLE_TOKEN")}
+	if tunnels.dir == "" {
+		tunnels.dir = "/var/lib/edgebridge"
+	}
 	send := func() {
 		b, _ := json.Marshal(heartbeat{ID: id, NodeID: node, Version: "0.1.0"})
 		req, _ := http.NewRequest(http.MethodPost, controller+"/api/v1/agents", bytes.NewReader(b))
@@ -76,6 +197,7 @@ func main() {
 		resp.Body.Close()
 		log.Printf("heartbeat sent")
 		postInventory(controller, id, node, token, client)
+		tunnels.sync(controller, id, client)
 	}
 	send()
 	for {

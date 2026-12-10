@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -16,9 +17,68 @@ type fileTunnelProvider struct {
 	supervisor                 *processSupervisor
 }
 
+// fileServerTunnelProvider owns the Rathole server process when the Controller
+// is deployed on the VPS. Keeping this here makes Rathole an explicit runtime
+// subsystem while the Agent remains the only component that runs client-side.
+type fileServerTunnelProvider struct {
+	dir, bind, token, binary string
+	supervisor               *processSupervisor
+	mu                       sync.Mutex
+	routes                   map[string]string
+}
+
+func (p *fileServerTunnelProvider) Ensure(s Service) error {
+	port := s.InPort
+	if port == 0 {
+		port = 18000 + (len(s.ID) % 1000)
+	}
+	if p.bind == "" {
+		p.bind = "0.0.0.0"
+	}
+	if p.token == "" {
+		return fmt.Errorf("rathole token is required")
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.routes == nil {
+		p.routes = map[string]string{}
+	}
+	p.routes[s.ID] = fmt.Sprintf("[server.services.%s]\ntoken = \"%s\"\nbind_addr = \"127.0.0.1:%d\"\n", safeName(s.ID), p.token, port)
+	var b strings.Builder
+	fmt.Fprintf(&b, "[server]\nbind_addr = \"%s:2333\"\n[server.transport]\ntype = \"tcp\"\n[server.transport.tcp]\nkeepalive_secs = 30\n", p.bind)
+	keys := make([]string, 0, len(p.routes))
+	for k := range p.routes {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		b.WriteString(p.routes[k])
+	}
+	path := filepath.Join(p.dir, "rathole-server.toml")
+	if err := atomicWrite(path, b.String()); err != nil {
+		return err
+	}
+	if p.binary != "" && p.supervisor != nil {
+		_ = p.supervisor.Stop("rathole-server")
+		if err := p.supervisor.Start("rathole-server", p.binary, "--server", path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p *fileServerTunnelProvider) Remove(s Service) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.routes, s.ID)
+	return nil
+}
+
 func (p fileTunnelProvider) Ensure(s Service) error {
 	listenPort := s.InPort
-	if listenPort == 0 { listenPort = 18000 + (len(s.ID) % 1000) }
+	if listenPort == 0 {
+		listenPort = 18000 + (len(s.ID) % 1000)
+	}
 	route := rathole.Route{Name: s.ID, ListenPort: listenPort, TargetIP: s.TargetIP, TargetPort: s.TargetPort, TLS: s.TunnelTLS}
 	var cfg string
 	var err error

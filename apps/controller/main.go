@@ -778,7 +778,17 @@ func main() {
 		if zone, token := os.Getenv("CLOUDFLARE_ZONE_ID"), os.Getenv("CLOUDFLARE_API_TOKEN"); zone != "" && token != "" {
 			dns = cloudflare.New(os.Getenv("CLOUDFLARE_API_URL"), zone, token)
 		}
-		store.provisioner = runtimePipeline(runtimeDir, os.Getenv("EDGE_PUBLIC_IP"), dns)
+		if os.Getenv("RATHOLE_MODE") == "server" {
+			p := runtimePipeline(runtimeDir, os.Getenv("EDGE_PUBLIC_IP"), dns).(Pipeline)
+			p.Tunnel = &fileServerTunnelProvider{
+				dir: runtimeDir, bind: os.Getenv("RATHOLE_SERVER_BIND"),
+				token: os.Getenv("RATHOLE_TOKEN"), binary: os.Getenv("RATHOLE_BINARY"),
+				supervisor: newProcessSupervisor(), routes: map[string]string{},
+			}
+			store.provisioner = p
+		} else {
+			store.provisioner = runtimePipeline(runtimeDir, os.Getenv("EDGE_PUBLIC_IP"), dns)
+		}
 	}
 	defer closeRepo()
 	apiToken := os.Getenv("EDGE_API_TOKEN")
