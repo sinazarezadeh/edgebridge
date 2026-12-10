@@ -14,6 +14,9 @@ services:
       retries: 10
   controller:
     image: compose-controller:latest
+    build:
+      context: ../..
+      dockerfile: deploy/compose/Controller.Dockerfile
     restart: unless-stopped
     environment:
       EDGE_CONTROLLER_ADDR: 0.0.0.0:18081
