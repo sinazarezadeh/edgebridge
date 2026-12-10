@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -508,20 +509,98 @@ func (s *Store) queueJob(serviceID string) string {
 }
 func (s *Store) domainsHandler(w http.ResponseWriter, r *http.Request) {
 	dr, ok := s.repo.(DomainRepository)
-	if !ok { writeJSON(w, 503, map[string]string{"error":"domain_storage_unavailable"}); return }
+	if !ok {
+		writeJSON(w, 503, map[string]string{"error": "domain_storage_unavailable"})
+		return
+	}
 	switch r.Method {
 	case http.MethodGet:
-		x, err := dr.ListDomains(); if err != nil { writeJSON(w,500,map[string]string{"error":"storage_error"}); return }; writeJSON(w,200,x)
+		x, err := dr.ListDomains()
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": "storage_error"})
+			return
+		}
+		writeJSON(w, 200, x)
 	case http.MethodPost:
-		var body struct{ Hostname string `json:"hostname"` }; if json.NewDecoder(r.Body).Decode(&body)!=nil { writeJSON(w,400,map[string]string{"error":"invalid_json"}); return }
-		h := strings.ToLower(strings.TrimSpace(body.Hostname)); if !validDomain(h) { writeJSON(w,400,map[string]string{"error":"invalid_domain"}); return }
-		if err:=dr.SaveDomain(h); err!=nil { writeJSON(w,500,map[string]string{"error":"storage_error"}); return }; writeJSON(w,201,map[string]string{"hostname":h})
+		var body struct {
+			Hostname string `json:"hostname"`
+		}
+		if json.NewDecoder(r.Body).Decode(&body) != nil {
+			writeJSON(w, 400, map[string]string{"error": "invalid_json"})
+			return
+		}
+		h := strings.ToLower(strings.TrimSpace(body.Hostname))
+		if !validDomain(h) {
+			writeJSON(w, 400, map[string]string{"error": "invalid_domain"})
+			return
+		}
+		if err := dr.SaveDomain(h); err != nil {
+			writeJSON(w, 500, map[string]string{"error": "storage_error"})
+			return
+		}
+		writeJSON(w, 201, map[string]string{"hostname": h})
 	case http.MethodDelete:
-		h := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(r.URL.Path,"/api/v1/domains/"))); if !validDomain(h) { writeJSON(w,400,map[string]string{"error":"invalid_domain"}); return }; if err:=dr.DeleteDomain(h); err!=nil { writeJSON(w,500,map[string]string{"error":"storage_error"}); return }; writeJSON(w,204,nil)
-	default: writeJSON(w,405,map[string]string{"error":"method_not_allowed"})
+		h := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(r.URL.Path, "/api/v1/domains/")))
+		if !validDomain(h) {
+			writeJSON(w, 400, map[string]string{"error": "invalid_domain"})
+			return
+		}
+		if err := dr.DeleteDomain(h); err != nil {
+			writeJSON(w, 500, map[string]string{"error": "storage_error"})
+			return
+		}
+		writeJSON(w, 204, nil)
+	default:
+		writeJSON(w, 405, map[string]string{"error": "method_not_allowed"})
 	}
 }
-func validDomain(x string) bool { if len(x)<3 || len(x)>253 || !strings.Contains(x,".") || strings.HasPrefix(x,".") || strings.HasSuffix(x,".") { return false }; for _,r:=range x { if !(r>='a'&&r<='z'||r>='0'&&r<='9'||r=='.'||r=='-') { return false } }; return true }
+func validDomain(x string) bool {
+	if len(x) < 3 || len(x) > 253 || !strings.Contains(x, ".") || strings.HasPrefix(x, ".") || strings.HasSuffix(x, ".") {
+		return false
+	}
+	for _, r := range x {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '.' || r == '-') {
+			return false
+		}
+	}
+	return true
+}
+func settingsHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost {
+		var in map[string]string
+		if json.NewDecoder(r.Body).Decode(&in) != nil {
+			writeJSON(w, 400, map[string]string{"error": "invalid_json"})
+			return
+		}
+		allowed := map[string]bool{"PROXMOX_API_URL": true, "PROXMOX_TOKEN_ID": true, "PROXMOX_TOKEN_SECRET": true, "PROXMOX_INSECURE_TLS": true, "CLOUDFLARE_ZONE_ID": true, "CLOUDFLARE_API_TOKEN": true, "CLOUDFLARE_PROXIED": true}
+		clean := map[string]string{}
+		for k, v := range in {
+			if allowed[k] {
+				clean[k] = strings.TrimSpace(v)
+			}
+		}
+		dir := os.Getenv("EDGE_RUNTIME_DIR")
+		if dir == "" {
+			dir = "/app/runtime"
+		}
+		_ = os.MkdirAll(dir, 0700)
+		b, _ := json.Marshal(clean)
+		if err := os.WriteFile(filepath.Join(dir, "settings.json"), b, 0600); err != nil {
+			writeJSON(w, 500, map[string]string{"error": "settings_write_failed"})
+			return
+		}
+		writeJSON(w, 202, map[string]string{"status": "saved", "note": "restart_required"})
+		return
+	}
+	if r.Method != http.MethodGet {
+		writeJSON(w, 405, map[string]string{"error": "method_not_allowed"})
+		return
+	}
+	writeJSON(w, 200, map[string]any{
+		"proxmox":    map[string]any{"configured": os.Getenv("PROXMOX_API_URL") != "" && os.Getenv("PROXMOX_TOKEN_ID") != "", "url": os.Getenv("PROXMOX_API_URL"), "insecure_tls": os.Getenv("PROXMOX_INSECURE_TLS") == "true"},
+		"cloudflare": map[string]any{"configured": os.Getenv("CLOUDFLARE_ZONE_ID") != "" && os.Getenv("CLOUDFLARE_API_TOKEN") != "", "zone_id": os.Getenv("CLOUDFLARE_ZONE_ID"), "proxied": os.Getenv("CLOUDFLARE_PROXIED") == "true"},
+	})
+}
 func (s *Store) jobsHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSON(w, 405, map[string]string{"error": "method_not_allowed"})
@@ -749,6 +828,7 @@ func loginHandler(token, adminUser, adminPassword string) http.HandlerFunc {
 }
 
 func main() {
+	loadRuntimeSettings()
 	addr := os.Getenv("EDGE_CONTROLLER_ADDR")
 	if addr == "" {
 		addr = ":8080"
@@ -834,6 +914,7 @@ func main() {
 	mux.HandleFunc("/api/v1/jobs", store.jobsHandler)
 	mux.HandleFunc("/api/v1/audit-logs", store.auditHandler)
 	mux.HandleFunc("/api/v1/domains", store.domainsHandler)
+	mux.HandleFunc("/api/v1/settings", settingsHandler)
 	mux.HandleFunc("/api/v1/auth/login", loginHandler(apiToken, adminUser, adminPassword))
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
 	mux.Handle("/", http.FileServer(http.Dir("apps/web/public")))
@@ -865,6 +946,24 @@ func main() {
 		log.Fatal(server.ListenAndServeTLS(certFile, keyFile))
 	}
 	log.Fatal(server.ListenAndServe())
+}
+
+func loadRuntimeSettings() {
+	dir := os.Getenv("EDGE_RUNTIME_DIR")
+	if dir == "" {
+		return
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "settings.json"))
+	if err != nil {
+		return
+	}
+	var m map[string]string
+	if json.Unmarshal(b, &m) != nil {
+		return
+	}
+	for k, v := range m {
+		os.Setenv(k, v)
+	}
 }
 
 func getenv(key string) string { return os.Getenv(key) }
