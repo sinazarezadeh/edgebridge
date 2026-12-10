@@ -727,9 +727,20 @@ func settingsHandler(w http.ResponseWriter, r *http.Request) {
 			_ = json.Unmarshal(old, &clean)
 		}
 		for k, v := range in {
-			if allowed[k] && (strings.TrimSpace(v) != "" || strings.HasSuffix(k, "INSECURE_TLS") || strings.HasSuffix(k, "PROXIED")) {
-				clean[k] = strings.TrimSpace(v)
+			if !allowed[k] {
+				continue
 			}
+			v = strings.TrimSpace(v)
+			if v == "" {
+				// These fields are intentionally clearable. Keeping an explicit
+				// empty value also overrides an older value supplied by Compose.
+				switch k {
+				case "CLOUDFLARE_ZONE_ID", "CLOUDFLARE_ACCOUNT_ID", "PROXMOX_API_URL":
+					clean[k] = ""
+				}
+				continue
+			}
+			clean[k] = v
 		}
 		b, _ := json.Marshal(clean)
 		if err := os.WriteFile(path, b, 0600); err != nil {
