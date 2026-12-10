@@ -11,9 +11,9 @@ import (
 )
 
 type Client struct {
-	BaseURL, ZoneID, Token string
-	Proxied                bool
-	HTTP                   *http.Client
+	BaseURL, ZoneID, AccountID, Token string
+	Proxied                           bool
+	HTTP                              *http.Client
 }
 type record struct {
 	ID, Type, Name, Content string
@@ -30,6 +30,13 @@ type response struct {
 type listResponse struct {
 	Success bool     `json:"success"`
 	Result  []record `json:"result"`
+	Errors  []struct {
+		Message string `json:"message"`
+	} `json:"errors"`
+}
+type zoneListResponse struct {
+	Success bool                        `json:"success"`
+	Result  []struct{ ID, Name string } `json:"result"`
 	Errors  []struct {
 		Message string `json:"message"`
 	} `json:"errors"`
@@ -72,10 +79,14 @@ func (c *Client) request(method, path string, body any, out *response) error {
 	return nil
 }
 func (c *Client) list(hostname string) ([]record, error) {
+	zone, err := c.zoneForHostname(hostname)
+	if err != nil {
+		return nil, err
+	}
 	q := url.QueryEscape(hostname)
 	var found listResponse
 	var rd *bytes.Reader = bytes.NewReader(nil)
-	req, err := http.NewRequest(http.MethodGet, c.BaseURL+"/zones/"+c.ZoneID+"/dns_records?type=A&name="+q, rd)
+	req, err := http.NewRequest(http.MethodGet, c.BaseURL+"/zones/"+zone+"/dns_records?type=A&name="+q, rd)
 	if err != nil {
 		return nil, err
 	}
@@ -93,9 +104,47 @@ func (c *Client) list(hostname string) ([]record, error) {
 	}
 	return found.Result, nil
 }
+func (c *Client) zoneForHostname(hostname string) (string, error) {
+	if c.Token == "" {
+		return "", fmt.Errorf("cloudflare API token is required")
+	}
+	if c.AccountID == "" && c.ZoneID != "" {
+		return c.ZoneID, nil
+	}
+	q := url.QueryEscape(hostname)
+	endpoint := c.BaseURL + "/zones?per_page=100&name=" + q
+	if c.AccountID != "" {
+		endpoint += "&account.id=" + url.QueryEscape(c.AccountID)
+	}
+	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	var out zoneListResponse
+	if err = json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return "", err
+	}
+	if resp.StatusCode/100 != 2 || !out.Success {
+		return "", fmt.Errorf("cloudflare zone lookup failed")
+	}
+	if len(out.Result) == 0 {
+		return "", fmt.Errorf("no Cloudflare zone found for %s", hostname)
+	}
+	return out.Result[0].ID, nil
+}
 func (c *Client) EnsureRecord(hostname, address string) error {
-	if c.ZoneID == "" || c.Token == "" {
-		return fmt.Errorf("cloudflare zone and token are required")
+	if c.Token == "" {
+		return fmt.Errorf("cloudflare API token is required")
+	}
+	zone, err := c.zoneForHostname(hostname)
+	if err != nil {
+		return err
 	}
 	found, err := c.list(hostname)
 	if err != nil {
@@ -104,14 +153,18 @@ func (c *Client) EnsureRecord(hostname, address string) error {
 	payload := map[string]any{"type": "A", "name": hostname, "content": address, "ttl": 1, "proxied": c.Proxied}
 	if len(found) > 0 {
 		var out response
-		return c.request(http.MethodPut, "/zones/"+c.ZoneID+"/dns_records/"+found[0].ID, payload, &out)
+		return c.request(http.MethodPut, "/zones/"+zone+"/dns_records/"+found[0].ID, payload, &out)
 	}
 	var out response
-	return c.request(http.MethodPost, "/zones/"+c.ZoneID+"/dns_records", payload, &out)
+	return c.request(http.MethodPost, "/zones/"+zone+"/dns_records", payload, &out)
 }
 func (c *Client) DeleteRecord(hostname string) error {
-	if c.ZoneID == "" || c.Token == "" {
-		return fmt.Errorf("cloudflare zone and token are required")
+	if c.Token == "" {
+		return fmt.Errorf("cloudflare API token is required")
+	}
+	zone, err := c.zoneForHostname(hostname)
+	if err != nil {
+		return err
 	}
 	found, err := c.list(hostname)
 	if err != nil {
@@ -119,7 +172,7 @@ func (c *Client) DeleteRecord(hostname string) error {
 	}
 	for _, r := range found {
 		var out response
-		if err := c.request(http.MethodDelete, "/zones/"+c.ZoneID+"/dns_records/"+r.ID, nil, &out); err != nil {
+		if err := c.request(http.MethodDelete, "/zones/"+zone+"/dns_records/"+r.ID, nil, &out); err != nil {
 			return err
 		}
 	}

@@ -645,6 +645,11 @@ func settingsHandler(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 500, map[string]string{"error": "request_failed"})
 			return
 		}
+		if account := os.Getenv("CLOUDFLARE_ACCOUNT_ID"); account != "" {
+			q := req.URL.Query()
+			q.Set("account.id", account)
+			req.URL.RawQuery = q.Encode()
+		}
 		req.Header.Set("Authorization", "Bearer "+os.Getenv("CLOUDFLARE_API_TOKEN"))
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -676,7 +681,7 @@ func settingsHandler(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 400, map[string]string{"error": "invalid_json"})
 			return
 		}
-		allowed := map[string]bool{"PROXMOX_API_URL": true, "PROXMOX_TOKEN_ID": true, "PROXMOX_TOKEN_SECRET": true, "PROXMOX_INSECURE_TLS": true, "CLOUDFLARE_ZONE_ID": true, "CLOUDFLARE_API_TOKEN": true, "CLOUDFLARE_PROXIED": true}
+		allowed := map[string]bool{"PROXMOX_API_URL": true, "PROXMOX_TOKEN_ID": true, "PROXMOX_TOKEN_SECRET": true, "PROXMOX_INSECURE_TLS": true, "CLOUDFLARE_ZONE_ID": true, "CLOUDFLARE_ACCOUNT_ID": true, "CLOUDFLARE_API_TOKEN": true, "CLOUDFLARE_PROXIED": true}
 		dir := os.Getenv("EDGE_RUNTIME_DIR")
 		if dir == "" {
 			dir = "/app/runtime"
@@ -707,7 +712,7 @@ func settingsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{
 		"proxmox":    map[string]any{"configured": os.Getenv("PROXMOX_API_URL") != "" && os.Getenv("PROXMOX_TOKEN_ID") != "", "url": os.Getenv("PROXMOX_API_URL"), "token_id": os.Getenv("PROXMOX_TOKEN_ID"), "secret_configured": os.Getenv("PROXMOX_TOKEN_SECRET") != "", "insecure_tls": os.Getenv("PROXMOX_INSECURE_TLS") == "true"},
-		"cloudflare": map[string]any{"configured": os.Getenv("CLOUDFLARE_ZONE_ID") != "" && os.Getenv("CLOUDFLARE_API_TOKEN") != "", "zone_id": os.Getenv("CLOUDFLARE_ZONE_ID"), "token_configured": os.Getenv("CLOUDFLARE_API_TOKEN") != "", "proxied": os.Getenv("CLOUDFLARE_PROXIED") == "true"},
+		"cloudflare": map[string]any{"configured": os.Getenv("CLOUDFLARE_API_TOKEN") != "" && (os.Getenv("CLOUDFLARE_ZONE_ID") != "" || os.Getenv("CLOUDFLARE_ACCOUNT_ID") != ""), "zone_id": os.Getenv("CLOUDFLARE_ZONE_ID"), "account_id": os.Getenv("CLOUDFLARE_ACCOUNT_ID"), "token_configured": os.Getenv("CLOUDFLARE_API_TOKEN") != "", "proxied": os.Getenv("CLOUDFLARE_PROXIED") == "true"},
 	})
 }
 func (s *Store) jobsHandler(w http.ResponseWriter, r *http.Request) {
@@ -957,8 +962,9 @@ func main() {
 	}
 	if runtimeDir := os.Getenv("EDGE_RUNTIME_DIR"); runtimeDir != "" {
 		var dns DNSProvider
-		if zone, token := os.Getenv("CLOUDFLARE_ZONE_ID"), os.Getenv("CLOUDFLARE_API_TOKEN"); zone != "" && token != "" {
+		if zone, account, token := os.Getenv("CLOUDFLARE_ZONE_ID"), os.Getenv("CLOUDFLARE_ACCOUNT_ID"), os.Getenv("CLOUDFLARE_API_TOKEN"); token != "" && (zone != "" || account != "") {
 			cf := cloudflare.New(os.Getenv("CLOUDFLARE_API_URL"), zone, token)
+			cf.AccountID = account
 			cf.Proxied = os.Getenv("CLOUDFLARE_PROXIED") == "true"
 			dns = cf
 		}
