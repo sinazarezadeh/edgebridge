@@ -166,24 +166,24 @@ func main() {
 		node = "node-local"
 	}
 	token := os.Getenv("EDGE_API_TOKEN")
+	enrollController := os.Getenv("EDGE_CONTROLLER_ENROLL_URL")
+	if enrollController == "" {
+		enrollController = controller
+	}
+	enrollToken := os.Getenv("EDGE_AGENT_ENROLL_TOKEN")
+	if enrollToken != "" {
+		if err := enroll(enrollController, id, node, enrollToken, newEnrollmentHTTPClient()); err != nil {
+			log.Fatal(err)
+		}
+	}
 	client, err := newAgentHTTPClient()
 	if err != nil {
 		log.Fatal(err)
-	}
-	if enrollToken := os.Getenv("EDGE_AGENT_ENROLL_TOKEN"); enrollToken != "" {
-		if err := enroll(controller, id, node, enrollToken, client); err != nil {
-			log.Fatal(err)
-		}
-		client, err = newAgentHTTPClient()
-		if err != nil {
-			log.Fatal(err)
-		}
 	}
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
 	rotation := time.NewTicker(6 * time.Hour)
 	defer rotation.Stop()
-	enrollToken := os.Getenv("EDGE_AGENT_ENROLL_TOKEN")
 	tunnels := &tunnelManager{running: map[string]bool{}, binary: os.Getenv("RATHOLE_BINARY"), dir: os.Getenv("EDGE_RUNTIME_DIR"), remote: os.Getenv("RATHOLE_REMOTE_ADDR"), token: os.Getenv("RATHOLE_TOKEN")}
 	tunnels.apiToken = token
 	if tunnels.dir == "" {
@@ -213,7 +213,7 @@ func main() {
 			send()
 		case <-rotation.C:
 			if enrollToken != "" {
-				if err := enroll(controller, id, node, enrollToken, client); err != nil {
+				if err := enroll(enrollController, id, node, enrollToken, newEnrollmentHTTPClient()); err != nil {
 					log.Printf("certificate rotation failed: %v", err)
 				} else if next, e := newAgentHTTPClient(); e != nil {
 					log.Printf("TLS client reload failed: %v", e)

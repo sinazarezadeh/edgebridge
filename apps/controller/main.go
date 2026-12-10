@@ -1099,6 +1099,41 @@ func main() {
 	handler := cors(authRoles(tokens, adminUser, adminPassword)(mux))
 	server := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	certFile, keyFile := os.Getenv("EDGE_TLS_CERT_FILE"), os.Getenv("EDGE_TLS_KEY_FILE")
+	mtlsAddr := os.Getenv("EDGE_MTLS_ADDR")
+	mtlsCertFile, mtlsKeyFile := os.Getenv("EDGE_MTLS_CERT_FILE"), os.Getenv("EDGE_MTLS_KEY_FILE")
+	mtlsCAFile := os.Getenv("EDGE_MTLS_CA_FILE")
+	if mtlsAddr != "" {
+		if mtlsCertFile == "" {
+			mtlsCertFile = certFile
+		}
+		if mtlsKeyFile == "" {
+			mtlsKeyFile = keyFile
+		}
+		if mtlsCAFile == "" {
+			mtlsCAFile = os.Getenv("EDGE_TLS_CA_FILE")
+		}
+		if mtlsCertFile == "" || mtlsKeyFile == "" || mtlsCAFile == "" {
+			log.Printf("mTLS listener disabled: EDGE_MTLS_ADDR requires certificate, key and CA files")
+		} else {
+			caPEM, e := os.ReadFile(mtlsCAFile)
+			if e != nil {
+				log.Printf("mTLS listener disabled: %v", e)
+			} else {
+				pool := x509.NewCertPool()
+				if !pool.AppendCertsFromPEM(caPEM) {
+					log.Printf("mTLS listener disabled: invalid CA file")
+				} else {
+					mtlsServer := &http.Server{Addr: mtlsAddr, Handler: handler, ReadHeaderTimeout: 10 * time.Second, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, ClientCAs: pool, ClientAuth: tls.RequireAndVerifyClientCert}}
+					go func() {
+						log.Printf("edgebridge mTLS listener listening on %s", mtlsAddr)
+						if e := mtlsServer.ListenAndServeTLS(mtlsCertFile, mtlsKeyFile); e != nil && e != http.ErrServerClosed {
+							log.Printf("mTLS listener stopped: %v", e)
+						}
+					}()
+				}
+			}
+		}
+	}
 	if certFile != "" && keyFile != "" {
 		cfg := &tls.Config{MinVersion: tls.VersionTLS12}
 		if caFile := os.Getenv("EDGE_TLS_CA_FILE"); caFile != "" {

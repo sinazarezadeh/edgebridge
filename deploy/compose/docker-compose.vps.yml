@@ -23,6 +23,10 @@ services:
       EDGE_DATABASE_URL: postgres://edgebridge:${EDGE_DB_PASSWORD:?EDGE_DB_PASSWORD is required}@127.0.0.1:15432/edgebridge?sslmode=disable
       EDGE_RUNTIME_DIR: /app/runtime
       EDGE_PROXMOX_MODE: ${EDGE_PROXMOX_MODE:-agent}
+      EDGE_MTLS_ADDR: ${EDGE_MTLS_ADDR:-}
+      EDGE_MTLS_CERT_FILE: ${EDGE_MTLS_CERT_FILE:-/etc/edgebridge/tls/server.crt}
+      EDGE_MTLS_KEY_FILE: ${EDGE_MTLS_KEY_FILE:-/etc/edgebridge/tls/server.key}
+      EDGE_MTLS_CA_FILE: ${EDGE_MTLS_CA_FILE:-/etc/edgebridge/tls/ca.crt}
       EDGE_PUBLIC_IP: ${EDGE_PUBLIC_IP:-141.11.107.166}
       RATHOLE_REMOTE_ADDR: ${RATHOLE_REMOTE_ADDR:-141.11.107.166:2333}
       RATHOLE_TOKEN: ${RATHOLE_TOKEN:?RATHOLE_TOKEN is required}
@@ -42,7 +46,7 @@ services:
       CLOUDFLARE_PROXIED: ${CLOUDFLARE_PROXIED:-false}
       ACME_EMAIL: ${ACME_EMAIL:-}
     network_mode: host
-    volumes: ["/opt/edgebridge/runtime:/app/runtime"]
+    volumes: ["/opt/edgebridge/runtime:/app/runtime", "/opt/edgebridge/tls:/etc/edgebridge/tls:ro"]
     depends_on:
       postgres:
         condition: service_healthy

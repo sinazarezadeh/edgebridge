@@ -46,6 +46,13 @@ func newAgentHTTPClient() (*http.Client, error) {
 	return c, nil
 }
 
+// Enrollment is intentionally sent to the public HTTPS endpoint. The Agent
+// has no client certificate on first boot, and the mTLS listener is reserved
+// for post-enrollment traffic.
+func newEnrollmentHTTPClient() *http.Client {
+	return &http.Client{Timeout: 15 * time.Second}
+}
+
 func enroll(controller, id, node, token string, client *http.Client) error {
 	certPath, keyPath := os.Getenv("EDGE_TLS_CLIENT_CERT_FILE"), os.Getenv("EDGE_TLS_CLIENT_KEY_FILE")
 	if token == "" || certPath == "" || keyPath == "" {

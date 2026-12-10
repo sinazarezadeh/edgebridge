@@ -37,6 +37,22 @@ split-management deployment.
 
 For a remote Controller, use its HTTPS URL. Reload the browser with Ctrl+F5.
 
+### Optional Agent mTLS
+
+To enable a separate client-certificate listener without changing the panel
+listener, run on the VPS:
+
+```sh
+sudo sh deploy/vps/enable-mtls.sh controller.example.com
+```
+
+Use the public HTTPS panel URL as `EDGE_CONTROLLER_ENROLL_URL`, and the mTLS
+URL (for example `https://controller.example.com:18443`) as
+`EDGE_CONTROLLER_URL` when installing the Agent. Set `EDGE_TLS_CA_FILE`,
+`EDGE_TLS_CLIENT_CERT_FILE`, `EDGE_TLS_CLIENT_KEY_FILE`, and
+`EDGE_TLS_CLIENT_CERT_REQUIRED=true` in the installer environment. The first
+enrollment uses the public URL; subsequent Agent traffic uses the mTLS URL.
+
 ## 3. Controller configuration
 
 Set these values in a secret environment file, never in Git:
