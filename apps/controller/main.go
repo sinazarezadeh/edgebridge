@@ -573,23 +573,28 @@ func settingsHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		allowed := map[string]bool{"PROXMOX_API_URL": true, "PROXMOX_TOKEN_ID": true, "PROXMOX_TOKEN_SECRET": true, "PROXMOX_INSECURE_TLS": true, "CLOUDFLARE_ZONE_ID": true, "CLOUDFLARE_API_TOKEN": true, "CLOUDFLARE_PROXIED": true}
-		clean := map[string]string{}
-		for k, v := range in {
-			if allowed[k] {
-				clean[k] = strings.TrimSpace(v)
-			}
-		}
 		dir := os.Getenv("EDGE_RUNTIME_DIR")
 		if dir == "" {
 			dir = "/app/runtime"
 		}
 		_ = os.MkdirAll(dir, 0700)
+		path := filepath.Join(dir, "settings.json")
+		clean := map[string]string{}
+		if old, err := os.ReadFile(path); err == nil {
+			_ = json.Unmarshal(old, &clean)
+		}
+		for k, v := range in {
+			if allowed[k] && (strings.TrimSpace(v) != "" || strings.HasSuffix(k, "INSECURE_TLS") || strings.HasSuffix(k, "PROXIED")) {
+				clean[k] = strings.TrimSpace(v)
+			}
+		}
 		b, _ := json.Marshal(clean)
-		if err := os.WriteFile(filepath.Join(dir, "settings.json"), b, 0600); err != nil {
+		if err := os.WriteFile(path, b, 0600); err != nil {
 			writeJSON(w, 500, map[string]string{"error": "settings_write_failed"})
 			return
 		}
-		writeJSON(w, 202, map[string]string{"status": "saved", "note": "restart_required"})
+		writeJSON(w, 202, map[string]string{"status": "saved", "note": "controller_restarting"})
+		go func() { time.Sleep(250 * time.Millisecond); os.Exit(0) }()
 		return
 	}
 	if r.Method != http.MethodGet {

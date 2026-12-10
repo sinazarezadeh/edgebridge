@@ -14,6 +14,7 @@ services:
       retries: 10
   controller:
     image: compose-controller:latest
+    restart: unless-stopped
     environment:
       EDGE_CONTROLLER_ADDR: 0.0.0.0:18081
       EDGE_DATABASE_URL: postgres://edgebridge:${EDGE_DB_PASSWORD:?EDGE_DB_PASSWORD is required}@127.0.0.1:15432/edgebridge?sslmode=disable
