@@ -22,6 +22,7 @@ or runtime observation exists; `PENDING` must not be described as complete.
 - [x] Direct-port mode skips Caddy/443 when `in_port` is explicit
 - [x] Proxy mode uses Caddy when `in_port` is empty
 - [x] Explicit service update endpoint resets the service to Draft
+- [x] Service editor exposes routing, public/guest ports and public/tunnel TLS settings
 - [ ] Full RBAC authorization matrix tested for every mutating endpoint
 - [ ] Idempotency-Key behavior implemented and tested for create/publish/delete
 - [ ] Rate limiting and API request correlation IDs
@@ -47,6 +48,7 @@ or runtime observation exists; `PENDING` must not be described as complete.
 - [x] Rathole server/client processes observed on VPS and Proxmox
 - [x] Direct TCP mapping `8096 -> 8096` was verified against CT100
 - [x] Direct-port DNS record is DNS-only when a non-Cloudflare port is used
+- [x] Cloudflare proxy is automatically limited to Cloudflare-supported ports
 - [x] Caddy upstream Host compatibility is covered for guests such as Jellyfin
 - [ ] Reboot VPS and verify automatic tunnel recovery
 - [ ] Reboot Proxmox node and verify automatic tunnel recovery

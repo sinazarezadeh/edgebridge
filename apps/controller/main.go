@@ -284,11 +284,11 @@ func (s *Store) serviceDetail(w http.ResponseWriter, r *http.Request) {
 			GuestID    string `json:"guest_id"`
 			Hostname   string `json:"hostname"`
 			TargetIP   string `json:"target_ip"`
-			TargetPort int    `json:"target_port"`
-			InPort     int    `json:"in_port"`
+			TargetPort *int   `json:"target_port"`
+			InPort     *int   `json:"in_port"`
 			Protocol   string `json:"protocol"`
-			TLS        bool   `json:"tls"`
-			TunnelTLS  bool   `json:"tunnel_tls"`
+			TLS        *bool  `json:"tls"`
+			TunnelTLS  *bool  `json:"tunnel_tls"`
 			TLSMode    string `json:"tls_mode"`
 			CertEmail  string `json:"cert_email"`
 			Public     *bool  `json:"public"`
@@ -312,11 +312,11 @@ func (s *Store) serviceDetail(w http.ResponseWriter, r *http.Request) {
 		if in.TargetIP != "" {
 			svc.TargetIP = in.TargetIP
 		}
-		if in.TargetPort != 0 {
-			svc.TargetPort = in.TargetPort
+		if in.TargetPort != nil {
+			svc.TargetPort = *in.TargetPort
 		}
-		if in.InPort >= 0 {
-			svc.InPort = in.InPort
+		if in.InPort != nil {
+			svc.InPort = *in.InPort
 		}
 		if in.Protocol != "" {
 			svc.Protocol = in.Protocol
@@ -327,8 +327,12 @@ func (s *Store) serviceDetail(w http.ResponseWriter, r *http.Request) {
 		if in.CertEmail != "" {
 			svc.CertEmail = in.CertEmail
 		}
-		svc.TLS = in.TLS
-		svc.TunnelTLS = in.TunnelTLS
+		if in.TLS != nil {
+			svc.TLS = *in.TLS
+		}
+		if in.TunnelTLS != nil {
+			svc.TunnelTLS = *in.TunnelTLS
+		}
 		if in.Public != nil {
 			svc.Public = *in.Public
 		}
