@@ -1,4 +1,4 @@
-# MVP implementation status
+# Product implementation status
 
 Implemented in this repository:
 
@@ -32,10 +32,19 @@ Implemented in this repository:
 - Caddy aggregate configuration with direct reload and one shared supervised process.
 - Rathole Client configuration and direct process supervision.
 
-Production gates still required before public deployment:
+Productized in this revision:
+
+- Proxmox-panel bridge installer with reversible managed overlay.
+- VM/LXC selection in the UI from Proxmox inventory.
+- Independent public input and guest output ports.
+- Tunnel TLS setting persisted with each service and transport configuration.
+- VPS and Proxmox install/uninstall scripts plus open-source MIT license.
+- GitHub Actions, GitHub repository publication, and installation guide.
+
+Remaining production gates before a public release:
 
 - Authentication, RBAC, encrypted secret storage and automated mTLS enrollment/rotation.
 - Proxmox guest IP discovery and port reachability checks.
 - Production E2E validation against a real Proxmox environment.
-- Rathole process manager, Caddy configuration manager and Cloudflare DNS adapter.
+- Rathole server-side route reconciliation and a DNS-01 ACME certificate worker for wildcard certificates.
 - Durable jobs, retry/rollback, metrics and end-to-end tests on QEMU and LXC.
