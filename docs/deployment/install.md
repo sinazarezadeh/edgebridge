@@ -30,6 +30,11 @@ sudo sh deploy/proxmox/install-agent.sh /tmp/edgebridge-agent \
 sudo sh deploy/proxmox/install.sh https://vps.example.com:18081
 ```
 
+The Agent runs on the Proxmox node and uses `https://127.0.0.1:8006` when
+`PROXMOX_API_URL` is absent or empty. The Proxmox token ID and secret are still
+required in the environment file; a custom API URL remains supported for a
+split-management deployment.
+
 For a remote Controller, use its HTTPS URL. Reload the browser with Ctrl+F5.
 
 ## 3. Controller configuration

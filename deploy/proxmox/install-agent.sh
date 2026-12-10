@@ -32,8 +32,19 @@ EOF
 chmod 0600 /etc/edgebridge/agent.env
 
 if [ ! -f "$PROXMOX_ENV" ]; then
-  echo "Missing $PROXMOX_ENV; create it with PROXMOX_API_URL, PROXMOX_TOKEN_ID and PROXMOX_TOKEN_SECRET." >&2
+  echo "Missing $PROXMOX_ENV; create it with PROXMOX_TOKEN_ID and PROXMOX_TOKEN_SECRET." >&2
   exit 1
+fi
+# The Agent runs on the Proxmox node, so the local API endpoint is the safe
+# default. A custom URL remains supported for split-management deployments.
+PROXMOX_URL=$(awk -F= '/^PROXMOX_API_URL=/{print substr($0, index($0, "=")+1); exit}' "$PROXMOX_ENV")
+if [ -z "$PROXMOX_URL" ]; then
+  if grep -q '^PROXMOX_API_URL=' "$PROXMOX_ENV"; then
+    sed -i 's#^PROXMOX_API_URL=.*#PROXMOX_API_URL=https://127.0.0.1:8006#' "$PROXMOX_ENV"
+  else
+    printf '%s\n' 'PROXMOX_API_URL=https://127.0.0.1:8006' >> "$PROXMOX_ENV"
+  fi
+  echo "PROXMOX_API_URL was not set; using https://127.0.0.1:8006."
 fi
 if [ "$PROXMOX_ENV" != "/etc/edgebridge/proxmox.env" ]; then
   install -m 0600 "$PROXMOX_ENV" /etc/edgebridge/proxmox.env
