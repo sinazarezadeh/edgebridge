@@ -6,6 +6,7 @@ services:
       POSTGRES_USER: edgebridge
       POSTGRES_PASSWORD: edgebridge-dev-only
     volumes: ["edgebridge_pg:/var/lib/postgresql/data"]
+    ports: ["127.0.0.1:15432:5432"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U edgebridge -d edgebridge"]
       interval: 5s
@@ -14,8 +15,8 @@ services:
   controller:
     image: compose-controller:latest
     environment:
-      EDGE_CONTROLLER_ADDR: :8080
-      EDGE_DATABASE_URL: postgres://edgebridge:edgebridge-dev-only@postgres:5432/edgebridge?sslmode=disable
+      EDGE_CONTROLLER_ADDR: 0.0.0.0:18081
+      EDGE_DATABASE_URL: postgres://edgebridge:edgebridge-dev-only@127.0.0.1:15432/edgebridge?sslmode=disable
       EDGE_RUNTIME_DIR: /app/runtime
       EDGE_PUBLIC_IP: ${EDGE_PUBLIC_IP:-141.11.107.166}
       RATHOLE_REMOTE_ADDR: ${RATHOLE_REMOTE_ADDR:-141.11.107.166:2333}
@@ -29,7 +30,7 @@ services:
       CLOUDFLARE_API_URL: ${CLOUDFLARE_API_URL:-https://api.cloudflare.com/client/v4}
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
       CLOUDFLARE_ZONE_ID: ${CLOUDFLARE_ZONE_ID:-aaac48f67f0b3b4ca2cc6de3c4245d7a}
-    ports: ["0.0.0.0:18081:8080"]
+    network_mode: host
     volumes: ["edgebridge_runtime:/app/runtime"]
     depends_on:
       postgres:
