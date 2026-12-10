@@ -10,9 +10,10 @@ WORKDIR /src
 RUN apk add --no-cache curl unzip
 COPY go.mod ./
 COPY go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY apps ./apps
 COPY integrations ./integrations
-RUN CGO_ENABLED=0 GOOS=linux go build -o /out/edgebridge-controller ./apps/controller
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=linux go build -o /out/edgebridge-controller ./apps/controller
 RUN curl -fsSL https://github.com/rathole-org/rathole/releases/download/v0.5.0/rathole-x86_64-unknown-linux-gnu.zip -o /tmp/rathole.zip \
     && unzip -p /tmp/rathole.zip rathole > /out/rathole \
     && chmod +x /out/rathole \
