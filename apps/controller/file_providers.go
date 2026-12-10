@@ -158,7 +158,7 @@ func (p fileProxyProvider) Ensure(s Service, upstream string) error {
 	}
 	certFile, keyFile := "", ""
 	var err error
-	if s.TLSMode == "wildcard" {
+	if s.TLSMode == "wildcard" || s.TLSMode == "acme" {
 		if p.certs == nil {
 			return fmt.Errorf("wildcard certificate manager is not configured")
 		}

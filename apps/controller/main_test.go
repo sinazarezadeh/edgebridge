@@ -263,6 +263,14 @@ func TestRuntimeProvidersWriteAtomically(t *testing.T) {
 	}
 }
 
+func TestACMETLSModeRequiresCertificateManager(t *testing.T) {
+	p := fileProxyProvider{dir: t.TempDir()}
+	err := p.Ensure(Service{ID: "svc-acme", Hostname: "tls.example.test", TLSMode: "acme", TargetIP: "192.0.2.10", TargetPort: 443}, "192.0.2.10:443")
+	if err == nil || !strings.Contains(err.Error(), "certificate manager") {
+		t.Fatalf("ACME mode did not select certificate manager: %v", err)
+	}
+}
+
 func TestEnrollmentSignsClientCertificate(t *testing.T) {
 	caKey, _ := rsa.GenerateKey(rand.Reader, 2048)
 	caT := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "EdgeBridge CA"}, IsCA: true, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour), KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature}
