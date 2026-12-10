@@ -43,7 +43,7 @@ func (p *fileServerTunnelProvider) Ensure(s Service) error {
 	if p.routes == nil {
 		p.routes = map[string]string{}
 	}
-	p.routes[s.ID] = fmt.Sprintf("[server.services.%s]\ntoken = \"%s\"\nbind_addr = \"127.0.0.1:%d\"\n", safeName(s.ID), p.token, port)
+	p.routes[s.ID] = fmt.Sprintf("[server.services.%s]\ntoken = \"%s\"\nbind_addr = \"0.0.0.0:%d\"\n", safeName(s.ID), p.token, port)
 	var b strings.Builder
 	fmt.Fprintf(&b, "[server]\nbind_addr = \"%s:2333\"\n[server.transport]\ntype = \"tcp\"\n[server.transport.tcp]\nkeepalive_secs = 30\n", p.bind)
 	keys := make([]string, 0, len(p.routes))
@@ -133,7 +133,11 @@ func (p fileProxyProvider) Ensure(s Service, upstream string) error {
 		if listenPort == 0 {
 			listenPort = 18000 + (len(s.ID) % 1000)
 		}
-		proxyUpstream = fmt.Sprintf("127.0.0.1:%d", listenPort)
+		proxyHost := os.Getenv("CADDY_UPSTREAM_HOST")
+		if proxyHost == "" {
+			proxyHost = "127.0.0.1"
+		}
+		proxyUpstream = fmt.Sprintf("%s:%d", proxyHost, listenPort)
 		backendTLS = false
 	}
 	cfg, err := caddy.RouteUpstream(s.Hostname, proxyUpstream, backendTLS)
