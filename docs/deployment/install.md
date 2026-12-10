@@ -25,9 +25,9 @@ storage files.
 
 ```sh
 sudo sh deploy/proxmox/install-agent.sh /tmp/edgebridge-agent \
-  https://vps.example.com:18081 pve-h-s1 h-s1 \
+  https://controller.example.com pve-h-s1 h-s1 \
   '<EDGE_API_TOKEN>' vps.example.com:2333 '<RATHOLE_TOKEN>' '<NOISE_PUBLIC_KEY>'
-sudo sh deploy/proxmox/install.sh https://vps.example.com:18081
+sudo sh deploy/proxmox/install.sh https://controller.example.com
 ```
 
 The Agent runs on the Proxmox node and uses `https://127.0.0.1:8006` when

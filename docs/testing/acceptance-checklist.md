@@ -35,6 +35,7 @@ or runtime observation exists; `PENDING` must not be described as complete.
 - [x] LXC inventory and IP discovery exercised on the test node
 - [x] QEMU Guest Agent IP discovery code and unit test exist
 - [x] Agent heartbeat and inventory reporting observed on the test node
+- [x] Agent-to-Controller HTTPS endpoint verified from the Proxmox node
 - [x] Agent systemd restart recovery is defined
 - [x] Proxmox panel bridge installer is reversible
 - [ ] QEMU VM end-to-end publish test on a real VM
