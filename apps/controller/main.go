@@ -566,6 +566,41 @@ func validDomain(x string) bool {
 	return true
 }
 func settingsHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet && r.URL.Path == "/api/v1/settings/cloudflare/zones" {
+		base := os.Getenv("CLOUDFLARE_API_URL")
+		if base == "" {
+			base = "https://api.cloudflare.com/client/v4"
+		}
+		req, err := http.NewRequest(http.MethodGet, strings.TrimRight(base, "/")+"/zones?per_page=100", nil)
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": "request_failed"})
+			return
+		}
+		req.Header.Set("Authorization", "Bearer "+os.Getenv("CLOUDFLARE_API_TOKEN"))
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			writeJSON(w, 502, map[string]string{"error": "cloudflare_unreachable"})
+			return
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode/100 != 2 {
+			writeJSON(w, 502, map[string]string{"error": "cloudflare_rejected_request"})
+			return
+		}
+		var body struct {
+			Result []struct{ ID, Name, Status string } `json:"result"`
+		}
+		if json.NewDecoder(resp.Body).Decode(&body) != nil {
+			writeJSON(w, 502, map[string]string{"error": "invalid_cloudflare_response"})
+			return
+		}
+		out := make([]map[string]string, 0, len(body.Result))
+		for _, z := range body.Result {
+			out = append(out, map[string]string{"id": z.ID, "name": z.Name, "status": z.Status})
+		}
+		writeJSON(w, 200, out)
+		return
+	}
 	if r.Method == http.MethodPost {
 		var in map[string]string
 		if json.NewDecoder(r.Body).Decode(&in) != nil {
@@ -602,8 +637,8 @@ func settingsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{
-		"proxmox":    map[string]any{"configured": os.Getenv("PROXMOX_API_URL") != "" && os.Getenv("PROXMOX_TOKEN_ID") != "", "url": os.Getenv("PROXMOX_API_URL"), "insecure_tls": os.Getenv("PROXMOX_INSECURE_TLS") == "true"},
-		"cloudflare": map[string]any{"configured": os.Getenv("CLOUDFLARE_ZONE_ID") != "" && os.Getenv("CLOUDFLARE_API_TOKEN") != "", "zone_id": os.Getenv("CLOUDFLARE_ZONE_ID"), "proxied": os.Getenv("CLOUDFLARE_PROXIED") == "true"},
+		"proxmox":    map[string]any{"configured": os.Getenv("PROXMOX_API_URL") != "" && os.Getenv("PROXMOX_TOKEN_ID") != "", "url": os.Getenv("PROXMOX_API_URL"), "token_id": os.Getenv("PROXMOX_TOKEN_ID"), "secret_configured": os.Getenv("PROXMOX_TOKEN_SECRET") != "", "insecure_tls": os.Getenv("PROXMOX_INSECURE_TLS") == "true"},
+		"cloudflare": map[string]any{"configured": os.Getenv("CLOUDFLARE_ZONE_ID") != "" && os.Getenv("CLOUDFLARE_API_TOKEN") != "", "zone_id": os.Getenv("CLOUDFLARE_ZONE_ID"), "token_configured": os.Getenv("CLOUDFLARE_API_TOKEN") != "", "proxied": os.Getenv("CLOUDFLARE_PROXIED") == "true"},
 	})
 }
 func (s *Store) jobsHandler(w http.ResponseWriter, r *http.Request) {
