@@ -29,15 +29,17 @@ Implemented in this repository:
 - Validated Caddy route and Rathole route configuration generators.
 - Cloudflare DNS A-record adapter with update and ownership-safe delete operations.
 - Publish pipeline with ordered tunnel/proxy/DNS stages, job tracking and rollback on failure.
-- Caddy aggregate configuration with direct reload and one shared supervised process.
-- Rathole Client configuration and direct process supervision.
+- Caddy aggregate configuration plus a host synchronizer that reloads the
+  existing Caddy container without stopping it.
+- Rathole Client/Server configuration, authenticated Noise transport, direct
+  process supervision, and startup reconciliation of active services.
 
 Productized in this revision:
 
 - Proxmox-panel bridge installer with reversible managed overlay.
 - VM/LXC selection in the UI from Proxmox inventory.
 - Independent public input and guest output ports.
-- Tunnel TLS setting persisted with each service and transport configuration.
+- Encrypted Noise tunnel transport configured between VPS and Proxmox.
 - VPS and Proxmox install/uninstall scripts plus open-source MIT license.
 - GitHub Actions, GitHub repository publication, and installation guide.
 
@@ -46,5 +48,5 @@ Remaining production gates before a public release:
 - Authentication, RBAC, encrypted secret storage and automated mTLS enrollment/rotation.
 - Proxmox guest IP discovery and port reachability checks.
 - Production E2E validation against a real Proxmox environment.
-- Rathole server-side route reconciliation and a DNS-01 ACME certificate worker for wildcard certificates.
+- DNS-01 ACME certificate worker and first-class wildcard certificate lifecycle.
 - Durable jobs, retry/rollback, metrics and end-to-end tests on QEMU and LXC.

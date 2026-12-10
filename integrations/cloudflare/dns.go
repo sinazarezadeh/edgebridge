@@ -12,6 +12,7 @@ import (
 
 type Client struct {
 	BaseURL, ZoneID, Token string
+	Proxied                bool
 	HTTP                   *http.Client
 }
 type record struct {
@@ -100,7 +101,7 @@ func (c *Client) EnsureRecord(hostname, address string) error {
 	if err != nil {
 		return err
 	}
-	payload := map[string]any{"type": "A", "name": hostname, "content": address, "ttl": 1, "proxied": false}
+	payload := map[string]any{"type": "A", "name": hostname, "content": address, "ttl": 1, "proxied": c.Proxied}
 	if len(found) > 0 {
 		var out response
 		return c.request(http.MethodPut, "/zones/"+c.ZoneID+"/dns_records/"+found[0].ID, payload, &out)

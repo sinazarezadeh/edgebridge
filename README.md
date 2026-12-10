@@ -8,8 +8,8 @@ transport.
 
 EdgeBridge has three parts:
 
-1. The Controller, normally on the Proxmox-side network, reads VM/LXC inventory
-   through the official Proxmox API and exposes the embedded management UI.
+1. The Controller runs on the VPS. It receives inventory and desired state from
+   the Proxmox Agent and exposes the embedded management UI.
 2. The Proxmox UI bridge adds an EdgeBridge button to the native PVE web panel.
    It opens the Controller UI in the same operational workflow; it does not
    patch Proxmox API or storage internals.
@@ -64,12 +64,16 @@ Cloudflare must use a zone-scoped token with `Zone:Read` and `DNS:Edit` only; se
 
 The Docker Controller image builds the React frontend and serves its production output. Local `go run` uses the dependency-free fallback in `apps/web/public`.
 
-Compose leaves external publishing providers disabled by default, so local Publish smoke tests use the development pipeline. Set `EDGE_RUNTIME_DIR`, Cloudflare credentials, Rathole and Caddy settings explicitly when enabling real publication.
+The VPS compose deployment writes generated Caddy routes to `/opt/edgebridge/runtime`.
+The host `edgebridge-caddy-sync` unit merges those routes into the existing Caddy
+container through `caddy reload`; the existing web container is not stopped.
+Set `CADDY_UPSTREAM_HOST` to the Docker bridge gateway used by that Caddy
+container (for example `172.21.0.1`).
 
 The service form supports VM/CT selection, `in_port` (public input), `out_port`
-(guest output), tunnel encryption, ACME TLS, and wildcard TLS intent. A
-production ACME deployment must provide a DNS-01-capable certificate provider
-and keep private keys on the VPS; never commit them to this repository.
+(guest output), encrypted Noise tunnel transport, and automatic HTTPS through
+the existing Caddy instance. Wildcard certificates still require a configured
+DNS-01 certificate provider; private keys must stay on the VPS.
 
 ## Security baseline
 

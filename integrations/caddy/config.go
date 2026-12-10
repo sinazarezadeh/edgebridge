@@ -15,7 +15,15 @@ func Route(host string, upstreamIP string, upstreamPort int, tls bool) (string, 
 }
 
 func RouteUpstream(host, upstream string, tls bool) (string, error) {
-	if !hostname.MatchString(host) || !strings.Contains(host, ".") {
+	return RouteUpstreamWithCertificate(host, upstream, tls, "", "")
+}
+
+func RouteUpstreamWithCertificate(host, upstream string, tls bool, certFile, keyFile string) (string, error) {
+	validHost := hostname.MatchString(host) && strings.Contains(host, ".")
+	if strings.HasPrefix(host, "*.") {
+		validHost = hostname.MatchString(strings.TrimPrefix(host, "*.")) && strings.Contains(host, ".")
+	}
+	if !validHost {
 		return "", fmt.Errorf("invalid hostname")
 	}
 	upstreamHost, upstreamPort, err := net.SplitHostPort(upstream)
@@ -30,5 +38,13 @@ func RouteUpstream(host, upstream string, tls bool) (string, error) {
 	if tls {
 		scheme = "https"
 	}
-	return fmt.Sprintf("%s {\n\treverse_proxy %s://%s\n}\n", host, scheme, upstream), nil
+	config := fmt.Sprintf("%s {\n", host)
+	if certFile != "" || keyFile != "" {
+		if certFile == "" || keyFile == "" {
+			return "", fmt.Errorf("certificate and key are both required")
+		}
+		config += fmt.Sprintf("\ttls %s %s\n", certFile, keyFile)
+	}
+	config += fmt.Sprintf("\treverse_proxy %s://%s\n}\n", scheme, upstream)
+	return config, nil
 }

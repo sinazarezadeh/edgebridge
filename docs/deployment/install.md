@@ -10,9 +10,10 @@ in the VPS firewall.
 sudo sh deploy/vps/install.sh <VPS_PUBLIC_IP> '<LONG_RATHOLE_TOKEN>'
 ```
 
-The installer is idempotent for the EdgeBridge container. It does not stop or
-replace Nginx. Use the uninstall script only when the tunnel server is no
-longer needed.
+The installer prepares the Controller-owned Rathole runtime and installs a
+host synchronizer for the existing Caddy container. It does not stop or replace
+Nginx/Caddy. Set `CADDY_UPSTREAM_HOST` to the existing Caddy container's Docker
+bridge gateway before starting the VPS compose stack.
 
 ## 2. Install the Proxmox panel bridge
 
@@ -40,13 +41,19 @@ PROXMOX_TOKEN_ID=...
 PROXMOX_TOKEN_SECRET=...
 RATHOLE_REMOTE_ADDR=vps.example.com:2333
 RATHOLE_TOKEN=...
+RATHOLE_TRANSPORT=noise
+RATHOLE_NOISE_PRIVATE_KEY=... # VPS only
+CADDY_UPSTREAM_HOST=172.21.0.1
+ACME_EMAIL=admin@example.com
 CLOUDFLARE_API_TOKEN=...
 CLOUDFLARE_ZONE_ID=...
 ```
 
-The Cloudflare token needs only zone-scoped DNS read/edit access. For wildcard
-certificates, configure a DNS-01-capable ACME provider and store the resulting
-certificate/key on the VPS. Do not send private keys through the browser API.
+The Cloudflare token needs only zone-scoped DNS read/edit access. Noise uses a
+Rathole X25519 server key; copy only its public key into the Agent environment
+as `RATHOLE_NOISE_REMOTE_PUBLIC_KEY`. For wildcard certificates, configure a
+DNS-01-capable ACME provider and store the resulting certificate/key on the
+VPS. Do not send private keys through the browser API.
 
 ## 4. Publish a service
 

@@ -776,7 +776,9 @@ func main() {
 	if runtimeDir := os.Getenv("EDGE_RUNTIME_DIR"); runtimeDir != "" {
 		var dns DNSProvider
 		if zone, token := os.Getenv("CLOUDFLARE_ZONE_ID"), os.Getenv("CLOUDFLARE_API_TOKEN"); zone != "" && token != "" {
-			dns = cloudflare.New(os.Getenv("CLOUDFLARE_API_URL"), zone, token)
+			cf := cloudflare.New(os.Getenv("CLOUDFLARE_API_URL"), zone, token)
+			cf.Proxied = os.Getenv("CLOUDFLARE_PROXIED") == "true"
+			dns = cf
 		}
 		if os.Getenv("RATHOLE_MODE") == "server" {
 			p := runtimePipeline(runtimeDir, os.Getenv("EDGE_PUBLIC_IP"), dns).(Pipeline)

@@ -138,6 +138,7 @@ type proxyRuntime struct {
 type fileProxyProvider struct {
 	dir     string
 	runtime *proxyRuntime
+	certs   *certificateManager
 }
 
 func (p fileProxyProvider) Ensure(s Service, upstream string) error {
@@ -155,7 +156,21 @@ func (p fileProxyProvider) Ensure(s Service, upstream string) error {
 		proxyUpstream = fmt.Sprintf("%s:%d", proxyHost, listenPort)
 		backendTLS = false
 	}
-	cfg, err := caddy.RouteUpstream(s.Hostname, proxyUpstream, backendTLS)
+	certFile, keyFile := "", ""
+	var err error
+	if s.TLSMode == "wildcard" {
+		if p.certs == nil {
+			return fmt.Errorf("wildcard certificate manager is not configured")
+		}
+		certFile, keyFile, err = p.certs.Ensure(s.Hostname, s.CertEmail)
+		if err != nil {
+			return fmt.Errorf("certificate: %w", err)
+		}
+		name := safeName(s.Hostname)
+		certFile = "/tmp/edgebridge-certs/" + name + "/fullchain.pem"
+		keyFile = "/tmp/edgebridge-certs/" + name + "/privkey.pem"
+	}
+	cfg, err := caddy.RouteUpstreamWithCertificate(s.Hostname, proxyUpstream, backendTLS, certFile, keyFile)
 	if err != nil {
 		return err
 	}
@@ -236,5 +251,9 @@ func safeName(s string) string {
 func runtimePipeline(dir, publicIP string, dns DNSProvider) Provisioner {
 	sup := newProcessSupervisor()
 	rt := &proxyRuntime{configs: map[string]string{}, binary: os.Getenv("CADDY_BINARY"), supervisor: sup, path: filepath.Join(dir, "Caddyfile")}
-	return Pipeline{Tunnel: fileTunnelProvider{dir: dir, remote: os.Getenv("RATHOLE_REMOTE_ADDR"), token: os.Getenv("RATHOLE_TOKEN"), binary: os.Getenv("RATHOLE_BINARY"), supervisor: sup}, Proxy: fileProxyProvider{dir: dir, runtime: rt}, DNS: dns, PublicAddress: publicIP}
+	var certs *certificateManager
+	if token := os.Getenv("CLOUDFLARE_API_TOKEN"); token != "" {
+		certs = &certificateManager{dir: dir, email: os.Getenv("ACME_EMAIL"), cloudflareToken: token}
+	}
+	return Pipeline{Tunnel: fileTunnelProvider{dir: dir, remote: os.Getenv("RATHOLE_REMOTE_ADDR"), token: os.Getenv("RATHOLE_TOKEN"), binary: os.Getenv("RATHOLE_BINARY"), supervisor: sup}, Proxy: fileProxyProvider{dir: dir, runtime: rt, certs: certs}, DNS: dns, PublicAddress: publicIP}
 }

@@ -33,6 +33,8 @@ services:
       CLOUDFLARE_API_URL: ${CLOUDFLARE_API_URL:-https://api.cloudflare.com/client/v4}
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
       CLOUDFLARE_ZONE_ID: ${CLOUDFLARE_ZONE_ID:-aaac48f67f0b3b4ca2cc6de3c4245d7a}
+      CLOUDFLARE_PROXIED: ${CLOUDFLARE_PROXIED:-false}
+      ACME_EMAIL: ${ACME_EMAIL:-}
     network_mode: host
     volumes: ["/opt/edgebridge/runtime:/app/runtime"]
     depends_on:
