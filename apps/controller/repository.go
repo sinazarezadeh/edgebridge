@@ -17,6 +17,11 @@ type AuditRepository interface {
 	ListAuditLogs() ([]AuditLog, error)
 	SaveAuditLog(AuditLog) error
 }
+type DomainRepository interface {
+	ListDomains() ([]string, error)
+	SaveDomain(string) error
+	DeleteDomain(string) error
+}
 
 type Provisioner interface {
 	Validate(Service) error

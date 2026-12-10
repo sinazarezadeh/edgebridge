@@ -55,8 +55,13 @@ status TEXT NOT NULL, error_message TEXT, created_at TIMESTAMPTZ NOT NULL, updat
 		return err
 	}
 	_, err = r.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS audit_logs (id BIGSERIAL PRIMARY KEY,actor_id TEXT,action TEXT NOT NULL,resource_type TEXT NOT NULL,resource_id TEXT NOT NULL,metadata JSONB NOT NULL DEFAULT '{}'::jsonb,created_at TIMESTAMPTZ NOT NULL)`)
+	if err != nil { return err }
+	_, err = r.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS domains (hostname TEXT PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`)
 	return err
 }
+func (r *PostgresRepository) ListDomains() ([]string, error) { rows,err:=r.db.Query(`SELECT hostname FROM domains ORDER BY hostname`); if err!=nil{return nil,err}; defer rows.Close(); out:=[]string{}; for rows.Next(){var x string;if err:=rows.Scan(&x);err!=nil{return nil,err};out=append(out,x)};return out,rows.Err() }
+func (r *PostgresRepository) SaveDomain(x string) error { _,err:=r.db.Exec(`INSERT INTO domains(hostname) VALUES($1) ON CONFLICT DO NOTHING`,x);return err }
+func (r *PostgresRepository) DeleteDomain(x string) error { _,err:=r.db.Exec(`DELETE FROM domains WHERE hostname=$1`,x);return err }
 
 func (r *PostgresRepository) ListAuditLogs() ([]AuditLog, error) {
 	rows, err := r.db.Query(`SELECT id,COALESCE(actor_id,''),action,resource_type,resource_id,metadata,created_at FROM audit_logs ORDER BY created_at DESC LIMIT 1000`)

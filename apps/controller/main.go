@@ -507,30 +507,21 @@ func (s *Store) queueJob(serviceID string) string {
 	return id
 }
 func (s *Store) domainsHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSON(w, 405, map[string]string{"error": "method_not_allowed"})
-		return
+	dr, ok := s.repo.(DomainRepository)
+	if !ok { writeJSON(w, 503, map[string]string{"error":"domain_storage_unavailable"}); return }
+	switch r.Method {
+	case http.MethodGet:
+		x, err := dr.ListDomains(); if err != nil { writeJSON(w,500,map[string]string{"error":"storage_error"}); return }; writeJSON(w,200,x)
+	case http.MethodPost:
+		var body struct{ Hostname string `json:"hostname"` }; if json.NewDecoder(r.Body).Decode(&body)!=nil { writeJSON(w,400,map[string]string{"error":"invalid_json"}); return }
+		h := strings.ToLower(strings.TrimSpace(body.Hostname)); if !validDomain(h) { writeJSON(w,400,map[string]string{"error":"invalid_domain"}); return }
+		if err:=dr.SaveDomain(h); err!=nil { writeJSON(w,500,map[string]string{"error":"storage_error"}); return }; writeJSON(w,201,map[string]string{"hostname":h})
+	case http.MethodDelete:
+		h := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(r.URL.Path,"/api/v1/domains/"))); if !validDomain(h) { writeJSON(w,400,map[string]string{"error":"invalid_domain"}); return }; if err:=dr.DeleteDomain(h); err!=nil { writeJSON(w,500,map[string]string{"error":"storage_error"}); return }; writeJSON(w,204,nil)
+	default: writeJSON(w,405,map[string]string{"error":"method_not_allowed"})
 	}
-	seen := map[string]bool{}
-	out := []map[string]any{}
-	var services []Service
-	if s.repo != nil {
-		services, _ = s.repo.ListServices()
-	} else {
-		s.RLock()
-		for _, x := range s.services {
-			services = append(services, x)
-		}
-		s.RUnlock()
-	}
-	for _, x := range services {
-		if x.Hostname != "" && !seen[x.Hostname] {
-			seen[x.Hostname] = true
-			out = append(out, map[string]any{"hostname": x.Hostname, "service_id": x.ID, "status": x.Status})
-		}
-	}
-	writeJSON(w, 200, out)
 }
+func validDomain(x string) bool { if len(x)<3 || len(x)>253 || !strings.Contains(x,".") || strings.HasPrefix(x,".") || strings.HasSuffix(x,".") { return false }; for _,r:=range x { if !(r>='a'&&r<='z'||r>='0'&&r<='9'||r=='.'||r=='-') { return false } }; return true }
 func (s *Store) jobsHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSON(w, 405, map[string]string{"error": "method_not_allowed"})
