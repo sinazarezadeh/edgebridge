@@ -704,7 +704,9 @@ func authRoles(tokens map[string]string, adminUser, adminPassword string) func(h
 					break
 				}
 			}
-			if r.URL.Path == "/health" || r.URL.Path == "/api/v1/auth/login" || r.URL.Path == "/api/v1/agents/enroll" || !configured {
+			// The web application must be able to load its HTML/JS bundle before
+			// login. API endpoints remain protected below.
+			if !strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/health" || r.URL.Path == "/api/v1/auth/login" || r.URL.Path == "/api/v1/agents/enroll" || !configured {
 				next.ServeHTTP(w, r)
 				return
 			}
