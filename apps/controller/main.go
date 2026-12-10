@@ -955,6 +955,7 @@ func main() {
 	mux.HandleFunc("/api/v1/audit-logs", store.auditHandler)
 	mux.HandleFunc("/api/v1/domains", store.domainsHandler)
 	mux.HandleFunc("/api/v1/settings", settingsHandler)
+	mux.HandleFunc("/api/v1/settings/", settingsHandler)
 	mux.HandleFunc("/api/v1/auth/login", loginHandler(apiToken, adminUser, adminPassword))
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
 	mux.Handle("/", http.FileServer(http.Dir("apps/web/public")))
