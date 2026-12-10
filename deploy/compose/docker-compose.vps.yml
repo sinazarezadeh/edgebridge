@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_DB: edgebridge
       POSTGRES_USER: edgebridge
-      POSTGRES_PASSWORD: edgebridge-dev-only
+      POSTGRES_PASSWORD: ${EDGE_DB_PASSWORD:?EDGE_DB_PASSWORD is required}
     volumes: ["edgebridge_pg:/var/lib/postgresql/data"]
     ports: ["127.0.0.1:15432:5432"]
     healthcheck:
@@ -16,20 +16,20 @@ services:
     image: compose-controller:latest
     environment:
       EDGE_CONTROLLER_ADDR: 0.0.0.0:18081
-      EDGE_DATABASE_URL: postgres://edgebridge:edgebridge-dev-only@127.0.0.1:15432/edgebridge?sslmode=disable
+      EDGE_DATABASE_URL: postgres://edgebridge:${EDGE_DB_PASSWORD:?EDGE_DB_PASSWORD is required}@127.0.0.1:15432/edgebridge?sslmode=disable
       EDGE_RUNTIME_DIR: /app/runtime
       EDGE_PUBLIC_IP: ${EDGE_PUBLIC_IP:-141.11.107.166}
       RATHOLE_REMOTE_ADDR: ${RATHOLE_REMOTE_ADDR:-141.11.107.166:2333}
-      RATHOLE_TOKEN: ${RATHOLE_TOKEN:-edgebridge-test-token}
+      RATHOLE_TOKEN: ${RATHOLE_TOKEN:?RATHOLE_TOKEN is required}
       RATHOLE_TRANSPORT: ${RATHOLE_TRANSPORT:-tcp}
       RATHOLE_NOISE_PRIVATE_KEY: ${RATHOLE_NOISE_PRIVATE_KEY:-}
       RATHOLE_BINARY: /usr/local/bin/rathole
       RATHOLE_MODE: server
       RATHOLE_SERVER_BIND: ${RATHOLE_SERVER_BIND:-0.0.0.0}
       CADDY_UPSTREAM_HOST: ${CADDY_UPSTREAM_HOST:-172.21.0.1}
-      EDGE_API_TOKEN: ${EDGE_API_TOKEN:-}
+      EDGE_API_TOKEN: ${EDGE_API_TOKEN:?EDGE_API_TOKEN is required}
       EDGE_ADMIN_USER: ${EDGE_ADMIN_USER:-admin}
-      EDGE_ADMIN_PASSWORD: ${EDGE_ADMIN_PASSWORD:-}
+      EDGE_ADMIN_PASSWORD: ${EDGE_ADMIN_PASSWORD:?EDGE_ADMIN_PASSWORD is required}
       CLOUDFLARE_API_URL: ${CLOUDFLARE_API_URL:-https://api.cloudflare.com/client/v4}
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
       CLOUDFLARE_ZONE_ID: ${CLOUDFLARE_ZONE_ID:-aaac48f67f0b3b4ca2cc6de3c4245d7a}

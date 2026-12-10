@@ -43,11 +43,13 @@ CADDY_UPSTREAM_HOST="${CADDY_UPSTREAM_HOST:-172.17.0.1}"
 umask 077
 if [ ! -f "$ENV_FILE" ]; then
   API_TOKEN=$(openssl rand -hex 32 2>/dev/null || od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+  DB_PASSWORD=$(openssl rand -hex 32 2>/dev/null || od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
   ADMIN_PASSWORD=$(openssl rand -base64 32 2>/dev/null | tr -dc 'A-Za-z0-9' | cut -c1-32 || true)
   [ -n "$ADMIN_PASSWORD" ] || ADMIN_PASSWORD="$API_TOKEN"
   cat > "$ENV_FILE" <<EOF
 EDGE_PUBLIC_IP=$PUBLIC_IP
 EDGE_API_TOKEN=$API_TOKEN
+EDGE_DB_PASSWORD=$DB_PASSWORD
 EDGE_ADMIN_USER=admin
 EDGE_ADMIN_PASSWORD=$ADMIN_PASSWORD
 RATHOLE_TOKEN=$TOKEN
