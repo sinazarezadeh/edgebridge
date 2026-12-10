@@ -790,6 +790,18 @@ func main() {
 			store.provisioner = runtimePipeline(runtimeDir, os.Getenv("EDGE_PUBLIC_IP"), dns)
 		}
 	}
+	// Rebuild the runtime state after a Controller restart. This is important
+	// for Rathole because its server process is intentionally supervised here
+	// rather than left as an unmanaged container.
+	if store.repo != nil {
+		if services, e := store.repo.ListServices(); e == nil {
+			for _, svc := range services {
+				if svc.Status == Active {
+					go store.reconcile(svc.ID)
+				}
+			}
+		}
+	}
 	defer closeRepo()
 	apiToken := os.Getenv("EDGE_API_TOKEN")
 	adminUser := os.Getenv("EDGE_ADMIN_USER")
