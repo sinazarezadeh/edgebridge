@@ -184,7 +184,8 @@ func guestIP(get func(string, any) error, nodeID, id string) string {
 	}
 	for _, row := range rows {
 		for _, a := range row.Addresses {
-			if net.ParseIP(a.IP) != nil && !strings.HasPrefix(a.IP, "127.") && !strings.HasPrefix(a.IP, "169.254.") {
+			ip := net.ParseIP(a.IP)
+			if ip != nil && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() {
 				return a.IP
 			}
 		}
