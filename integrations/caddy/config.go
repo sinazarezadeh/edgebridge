@@ -45,6 +45,9 @@ func RouteUpstreamWithCertificate(host, upstream string, tls bool, certFile, key
 		}
 		config += fmt.Sprintf("\ttls %s %s\n", certFile, keyFile)
 	}
-	config += fmt.Sprintf("\treverse_proxy %s://%s\n}\n", scheme, upstream)
+	// Some guest applications (notably Jellyfin) reject the public hostname
+	// when it is forwarded as Host. Keep the public hostname for Caddy/TLS,
+	// but send a local upstream Host header to the guest.
+	config += fmt.Sprintf("\treverse_proxy %s://%s {\n\t\theader_up Host 127.0.0.1\n\t}\n}\n", scheme, upstream)
 	return config, nil
 }
