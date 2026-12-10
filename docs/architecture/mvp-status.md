@@ -48,5 +48,7 @@ Remaining production gates before a public release:
 - Authentication, RBAC, encrypted secret storage and automated mTLS enrollment/rotation.
 - Proxmox guest IP discovery and port reachability checks.
 - Production E2E validation against a real Proxmox environment.
-- DNS-01 ACME certificate worker and first-class wildcard certificate lifecycle.
+- Wildcard DNS-01 issuance is implemented with Cloudflare and periodic renewal;
+  a live issuance still requires a configured `ACME_EMAIL` and a successful
+  production CA challenge.
 - Durable jobs, retry/rollback, metrics and end-to-end tests on QEMU and LXC.

@@ -71,9 +71,9 @@ Set `CADDY_UPSTREAM_HOST` to the Docker bridge gateway used by that Caddy
 container (for example `172.21.0.1`).
 
 The service form supports VM/CT selection, `in_port` (public input), `out_port`
-(guest output), encrypted Noise tunnel transport, and automatic HTTPS through
-the existing Caddy instance. Wildcard certificates still require a configured
-DNS-01 certificate provider; private keys must stay on the VPS.
+(guest output), encrypted Noise tunnel transport, automatic HTTPS through the
+existing Caddy instance, and Cloudflare DNS-01 wildcard certificates. Set
+`ACME_EMAIL`; private keys stay on the VPS.
 
 ## Security baseline
 
