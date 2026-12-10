@@ -5,4 +5,5 @@ Requires=docker.service
 
 [Service]
 Type=oneshot
+EnvironmentFile=-/etc/default/edgebridge-caddy-sync
 ExecStart=/usr/local/sbin/edgebridge-caddy-sync

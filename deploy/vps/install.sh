@@ -6,6 +6,7 @@ PUBLIC_IP="${1:?Usage: install.sh PUBLIC_IP RATHOLE_TOKEN [CLOUDFLARE_API_TOKEN]
 TOKEN="${2:?Usage: install.sh PUBLIC_IP RATHOLE_TOKEN [CLOUDFLARE_API_TOKEN] [ACME_EMAIL]}"
 CF_TOKEN="${3:-${CLOUDFLARE_API_TOKEN:-}}"
 ACME_EMAIL_VALUE="${4:-${ACME_EMAIL:-}}"
+CONTROLLER_HOST="${5:-${EDGEBRIDGE_CONTROLLER_HOST:-}}"
 command -v docker >/dev/null 2>&1 || { echo 'Docker is required; install Docker first.' >&2; exit 1; }
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
@@ -17,6 +18,10 @@ install -d -m 0750 /opt/edgebridge/runtime
 install -m 0755 "$(dirname "$0")/edgebridge-caddy-sync.sh" /usr/local/sbin/edgebridge-caddy-sync
 install -m 0644 "$(dirname "$0")/../systemd/edgebridge-caddy-sync.service" /etc/systemd/system/edgebridge-caddy-sync.service
 install -m 0644 "$(dirname "$0")/../systemd/edgebridge-caddy-sync.path" /etc/systemd/system/edgebridge-caddy-sync.path
+if [ -n "$CONTROLLER_HOST" ]; then
+  printf 'EDGEBRIDGE_CONTROLLER_HOST=%s\n' "$CONTROLLER_HOST" > /etc/default/edgebridge-caddy-sync
+  chmod 0600 /etc/default/edgebridge-caddy-sync
+fi
 
 # Build the pinned Controller image locally. The image contains the matching
 # Rathole binary, so a new Noise keypair is generated only for a new install.

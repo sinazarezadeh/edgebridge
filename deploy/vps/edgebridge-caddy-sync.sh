@@ -9,9 +9,19 @@ route_file="$runtime/Caddyfile"
 command -v docker >/dev/null 2>&1 || exit 0
 docker inspect "$container" >/dev/null 2>&1 || exit 0
 
+gateway=$(docker inspect "$container" --format '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' 2>/dev/null || true)
+gateway=${gateway:-172.17.0.1}
+controller_host=${EDGEBRIDGE_CONTROLLER_HOST:-}
+
 # The existing Caddyfile remains immutable. The merged file is placed in the
 # container's writable /tmp and loaded through Caddy's normal reload command.
 docker cp "$route_file" "$container:/tmp/edgebridge-routes.Caddyfile"
+if [ -n "$controller_host" ]; then
+  printf '%s\n' "$controller_host {" "    reverse_proxy http://$gateway:18081" "}" > "$runtime/.controller.Caddyfile"
+  docker cp "$runtime/.controller.Caddyfile" "$container:/tmp/edgebridge-controller.Caddyfile"
+else
+  docker exec "$container" sh -ec ': > /tmp/edgebridge-controller.Caddyfile'
+fi
 for cert_dir in "$runtime"/certs/*; do
   [ -d "$cert_dir" ] || continue
   name=$(basename "$cert_dir")
@@ -20,5 +30,5 @@ for cert_dir in "$runtime"/certs/*; do
   [ -f "$cert_dir/privkey.pem" ] && docker cp "$cert_dir/privkey.pem" "$container:/tmp/edgebridge-certs/$name/privkey.pem"
 done
 docker exec "$container" sh -ec \
-  'cat /etc/caddy/Caddyfile /tmp/edgebridge-routes.Caddyfile > /tmp/edgebridge-merged.Caddyfile
+  'cat /etc/caddy/Caddyfile /tmp/edgebridge-controller.Caddyfile /tmp/edgebridge-routes.Caddyfile > /tmp/edgebridge-merged.Caddyfile
    caddy reload --config /tmp/edgebridge-merged.Caddyfile --adapter caddyfile'
