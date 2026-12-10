@@ -126,7 +126,17 @@ type fileProxyProvider struct {
 }
 
 func (p fileProxyProvider) Ensure(s Service, upstream string) error {
-	cfg, err := caddy.Route(s.Hostname, s.TargetIP, s.TargetPort, s.Protocol == "https")
+	proxyUpstream := upstream
+	backendTLS := s.Protocol == "https"
+	if os.Getenv("RATHOLE_MODE") == "server" {
+		listenPort := s.InPort
+		if listenPort == 0 {
+			listenPort = 18000 + (len(s.ID) % 1000)
+		}
+		proxyUpstream = fmt.Sprintf("127.0.0.1:%d", listenPort)
+		backendTLS = false
+	}
+	cfg, err := caddy.RouteUpstream(s.Hostname, proxyUpstream, backendTLS)
 	if err != nil {
 		return err
 	}

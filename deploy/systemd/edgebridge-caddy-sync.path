@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch EdgeBridge generated Caddy routes
+
+[Path]
+PathChanged=/opt/edgebridge/runtime/Caddyfile
+Unit=edgebridge-caddy-sync.service
+
+[Install]
+WantedBy=multi-user.target

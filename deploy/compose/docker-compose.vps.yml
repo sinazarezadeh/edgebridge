@@ -31,7 +31,7 @@ services:
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
       CLOUDFLARE_ZONE_ID: ${CLOUDFLARE_ZONE_ID:-aaac48f67f0b3b4ca2cc6de3c4245d7a}
     network_mode: host
-    volumes: ["edgebridge_runtime:/app/runtime"]
+    volumes: ["/opt/edgebridge/runtime:/app/runtime"]
     depends_on:
       postgres:
         condition: service_healthy
