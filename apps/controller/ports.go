@@ -14,7 +14,14 @@ type GuestResolver interface {
 }
 
 type Node struct{ ID, Name, Status string }
-type Guest struct{ ID, NodeID, Type, Name, Status, IP string }
+type Guest struct {
+	ID     string `json:"id"`
+	NodeID string `json:"node_id"`
+	Type   string `json:"type"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	IP     string `json:"ip,omitempty"`
+}
 
 type DNSProvider interface {
 	EnsureRecord(hostname, address string) error
