@@ -45,10 +45,11 @@ Productized in this revision:
 
 Remaining production gates before a public release:
 
-- Authentication, RBAC, encrypted secret storage and automated mTLS enrollment/rotation.
-- Proxmox guest IP discovery and port reachability checks.
-- Production E2E validation against a real Proxmox environment.
+- Encrypted-at-rest secret storage and optional mTLS as the recommended
+  production hardening path (bearer auth/RBAC and the enrollment code exist).
+- Explicit Proxmox guest port reachability checks.
+- QEMU-specific production E2E validation; LXC E2E was exercised on CT101.
 - Wildcard DNS-01 issuance is implemented with Cloudflare and periodic renewal;
   a live issuance still requires a configured `ACME_EMAIL` and a successful
   production CA challenge.
-- Durable jobs, retry/rollback, metrics and end-to-end tests on QEMU and LXC.
+- Metrics, retry policy, and a broader QEMU/LXC regression matrix.
