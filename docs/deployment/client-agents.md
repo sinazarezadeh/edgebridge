@@ -46,6 +46,12 @@ sudo sh deploy/linux/install-agent.sh ./edgebridge-agent \
 The installer creates `/etc/edgebridge/agent.env`, installs the systemd unit,
 and enables automatic restart.
 
+To update an installed Linux Agent while keeping a rollback copy:
+
+```sh
+sudo sh deploy/linux/update-agent.sh ./edgebridge-agent SHA256_CHECKSUM
+```
+
 ## Windows installation
 
 Open an elevated PowerShell session and run:
@@ -64,6 +70,13 @@ Set-ExecutionPolicy Bypass -Scope Process
 The installer registers `EdgeBridgeAgent` as an automatic Windows service and
 stores configuration in machine environment variables under the EdgeBridge
 installation directory.
+
+To update it from an elevated PowerShell session, with an optional SHA-256
+check and automatic rollback if the service cannot restart:
+
+```powershell
+.\deploy\windows\update-agent.ps1 -Source .\edgebridge-agent.exe -Sha256 SHA256_CHECKSUM
+```
 
 ## Security boundary
 
