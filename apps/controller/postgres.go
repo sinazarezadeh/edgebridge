@@ -60,6 +60,38 @@ status TEXT NOT NULL, error_message TEXT, created_at TIMESTAMPTZ NOT NULL, updat
 		return err
 	}
 	_, err = r.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS domains (hostname TEXT PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`)
+	if err != nil {
+		return err
+	}
+	_, err = r.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS host_service_actions (agent_id TEXT NOT NULL, service_name TEXT NOT NULL, action TEXT NOT NULL, status TEXT NOT NULL, error_message TEXT, updated_at TIMESTAMPTZ NOT NULL, PRIMARY KEY(agent_id, service_name))`)
+	return err
+}
+
+func (r *PostgresRepository) ListPendingHostServiceActions(agentID string) ([]HostServiceAction, error) {
+	rows, err := r.db.Query(`SELECT agent_id,service_name,action,status,COALESCE(error_message,''),updated_at FROM host_service_actions WHERE agent_id=$1 AND status='Pending' ORDER BY updated_at`, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []HostServiceAction{}
+	for rows.Next() {
+		var x HostServiceAction
+		if err := rows.Scan(&x.AgentID, &x.ServiceName, &x.Action, &x.Status, &x.Error, &x.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}
+
+func (r *PostgresRepository) GetHostServiceAction(agentID, serviceName string) (HostServiceAction, error) {
+	var x HostServiceAction
+	err := r.db.QueryRow(`SELECT agent_id,service_name,action,status,COALESCE(error_message,''),updated_at FROM host_service_actions WHERE agent_id=$1 AND service_name=$2`, agentID, serviceName).Scan(&x.AgentID, &x.ServiceName, &x.Action, &x.Status, &x.Error, &x.UpdatedAt)
+	return x, err
+}
+
+func (r *PostgresRepository) SaveHostServiceAction(x HostServiceAction) error {
+	_, err := r.db.Exec(`INSERT INTO host_service_actions(agent_id,service_name,action,status,error_message,updated_at) VALUES($1,$2,$3,$4,NULLIF($5,''),$6) ON CONFLICT(agent_id,service_name) DO UPDATE SET action=EXCLUDED.action,status=EXCLUDED.status,error_message=EXCLUDED.error_message,updated_at=EXCLUDED.updated_at`, x.AgentID, x.ServiceName, x.Action, x.Status, x.Error, x.UpdatedAt)
 	return err
 }
 func (r *PostgresRepository) ListDomains() ([]string, error) {

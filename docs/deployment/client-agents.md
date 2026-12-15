@@ -29,8 +29,8 @@ POST /api/v1/agents/{agent_id}/host-services/{service_name}/action
 ```
 
 The Agent executes the action through `systemctl` on Linux or `sc.exe` on
-Windows and reports `Active` or `Failed` with an error message. Actions are
-runtime desired state and should be reissued after a Controller restart.
+Windows and reports `Active` or `Failed` with an error message. Pending and
+reported actions are persisted by the Controller when PostgreSQL is enabled.
 
 ## Linux installation
 

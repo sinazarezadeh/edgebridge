@@ -22,6 +22,11 @@ type DomainRepository interface {
 	SaveDomain(string) error
 	DeleteDomain(string) error
 }
+type HostServiceActionRepository interface {
+	ListPendingHostServiceActions(agentID string) ([]HostServiceAction, error)
+	GetHostServiceAction(agentID, serviceName string) (HostServiceAction, error)
+	SaveHostServiceAction(HostServiceAction) error
+}
 
 type Provisioner interface {
 	Validate(Service) error

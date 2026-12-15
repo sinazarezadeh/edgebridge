@@ -872,6 +872,12 @@ func (s *Store) agentDetailHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		item := HostServiceAction{AgentID: agentID, ServiceName: serviceName, Action: in.Action, Status: "Pending", UpdatedAt: time.Now().UTC()}
+		if repo, ok := s.repo.(HostServiceActionRepository); ok {
+			if err := repo.SaveHostServiceAction(item); err != nil {
+				writeJSON(w, 500, map[string]string{"error": "storage_error"})
+				return
+			}
+		}
 		s.Lock()
 		s.hostActions[hostActionKey(agentID, serviceName)] = item
 		s.Unlock()
@@ -891,13 +897,17 @@ func (s *Store) agentDetailHandler(w http.ResponseWriter, r *http.Request) {
 			s.RUnlock()
 		}
 		hostActions := []HostServiceAction{}
-		s.RLock()
-		for _, x := range s.hostActions {
-			if x.AgentID == agentID && x.Status == "Pending" {
-				hostActions = append(hostActions, x)
+		if repo, ok := s.repo.(HostServiceActionRepository); ok {
+			hostActions, _ = repo.ListPendingHostServiceActions(agentID)
+		} else {
+			s.RLock()
+			for _, x := range s.hostActions {
+				if x.AgentID == agentID && x.Status == "Pending" {
+					hostActions = append(hostActions, x)
+				}
 			}
+			s.RUnlock()
 		}
-		s.RUnlock()
 		writeJSON(w, 200, map[string]any{"agent_id": agentID, "generated_at": time.Now().UTC(), "services": services, "host_actions": hostActions})
 		return
 	}
@@ -919,10 +929,18 @@ func (s *Store) agentDetailHandler(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			key := hostActionKey(agentID, in.HostService)
-			s.Lock()
-			item, ok := s.hostActions[key]
+			var item HostServiceAction
+			var ok bool
+			if repo, repoOK := s.repo.(HostServiceActionRepository); repoOK {
+				var lookupErr error
+				item, lookupErr = repo.GetHostServiceAction(agentID, in.HostService)
+				ok = lookupErr == nil
+			} else {
+				s.RLock()
+				item, ok = s.hostActions[key]
+				s.RUnlock()
+			}
 			if !ok {
-				s.Unlock()
 				writeJSON(w, 404, map[string]string{"error": "host_service_action_not_found"})
 				return
 			}
@@ -930,6 +948,13 @@ func (s *Store) agentDetailHandler(w http.ResponseWriter, r *http.Request) {
 			item.Status = string(in.Status)
 			item.Error = in.Error
 			item.UpdatedAt = time.Now().UTC()
+			if repo, ok := s.repo.(HostServiceActionRepository); ok {
+				if err := repo.SaveHostServiceAction(item); err != nil {
+					writeJSON(w, 500, map[string]string{"error": "storage_error"})
+					return
+				}
+			}
+			s.Lock()
 			s.hostActions[key] = item
 			s.Unlock()
 			s.audit("agent.host_service_report", "host_service", agentID+"/"+in.HostService, map[string]any{"action": in.Action, "status": in.Status, "error": in.Error})
