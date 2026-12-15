@@ -1,0 +1,35 @@
+name: EdgeBridge Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+      - name: Build release binaries
+        env:
+          GOAMD64: v1
+        run: |
+          set -euxo pipefail
+          mkdir -p dist/edgebridge-${GITHUB_REF_NAME}
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o dist/edgebridge-${GITHUB_REF_NAME}/edgebridge-controller-linux-amd64 ./apps/controller
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o dist/edgebridge-${GITHUB_REF_NAME}/edgebridge-agent-linux-amd64 ./apps/agent
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o dist/edgebridge-${GITHUB_REF_NAME}/edgebridge-agent-windows-amd64.exe ./apps/agent
+          cp -r deploy docs README.md LICENSE dist/edgebridge-${GITHUB_REF_NAME}/
+          tar -C dist -czf dist/edgebridge-${GITHUB_REF_NAME}-linux-amd64.tar.gz edgebridge-${GITHUB_REF_NAME}
+          (cd dist && zip -qr edgebridge-${GITHUB_REF_NAME}-windows-amd64.zip edgebridge-${GITHUB_REF_NAME})
+          sha256sum dist/*.tar.gz dist/*.zip > dist/SHA256SUMS
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" dist/*.tar.gz dist/*.zip dist/SHA256SUMS --generate-notes --title "EdgeBridge ${GITHUB_REF_NAME}"

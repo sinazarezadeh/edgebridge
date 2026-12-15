@@ -16,6 +16,22 @@ jobs:
         run: go test -race ./...
       - name: Go vet
         run: go vet ./...
+      - name: Cross-build Linux binaries
+        env: {GOOS: linux, GOARCH: amd64, GOAMD64: v1}
+        run: |
+          mkdir -p dist
+          go build -trimpath -ldflags='-s -w' -o dist/edgebridge-controller-linux-amd64 ./apps/controller
+          go build -trimpath -ldflags='-s -w' -o dist/edgebridge-agent-linux-amd64 ./apps/agent
+      - name: Cross-build Windows Agent
+        env: {GOOS: windows, GOARCH: amd64, GOAMD64: v1}
+        run: |
+          mkdir -p dist
+          go build -trimpath -ldflags='-s -w' -o dist/edgebridge-agent-windows-amd64.exe ./apps/agent
+      - name: Upload cross-build smoke artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: edgebridge-cross-builds
+          path: dist/*
       - uses: actions/setup-node@v4
         with: {node-version: '22', cache: npm, cache-dependency-path: apps/web/package-lock.json}
       - name: Frontend build

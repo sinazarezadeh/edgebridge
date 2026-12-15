@@ -41,6 +41,11 @@ Controller, pass its HTTPS URL to the Proxmox installer.
 
 The complete production checklist is in [the installation guide](docs/deployment/install.md).
 
+Tagged releases publish Linux Controller/Agent and Windows Agent binaries,
+installer scripts, documentation, and `SHA256SUMS` automatically through GitHub
+Actions. Download the matching release archive from the repository's Releases
+page instead of building binaries manually.
+
 ## Run locally
 
 ```powershell
