@@ -27,12 +27,19 @@ type heartbeat struct {
 	Platform string `json:"platform,omitempty"`
 }
 type guest struct {
-	ID     string `json:"id"`
-	NodeID string `json:"node_id"`
-	Type   string `json:"type"`
-	Name   string `json:"name"`
-	Status string `json:"status"`
-	IP     string `json:"ip,omitempty"`
+	ID       string        `json:"id"`
+	NodeID   string        `json:"node_id"`
+	Type     string        `json:"type"`
+	Name     string        `json:"name"`
+	Status   string        `json:"status"`
+	IP       string        `json:"ip,omitempty"`
+	Services []hostService `json:"services,omitempty"`
+}
+type hostService struct {
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name,omitempty"`
+	Status      string `json:"status"`
+	Startup     string `json:"startup,omitempty"`
 }
 
 type desiredState struct {
@@ -321,7 +328,72 @@ func discoverLocalGuests(nodeID, platform string) []guest {
 	if platform == "" {
 		platform = "linux"
 	}
-	return []guest{{ID: "host", NodeID: nodeID, Type: platform, Name: name, Status: "running", IP: localHostIP()}}
+	return []guest{{ID: "host", NodeID: nodeID, Type: platform, Name: name, Status: "running", IP: localHostIP(), Services: discoverLocalServices(platform)}}
+}
+
+func discoverLocalServices(platform string) []hostService {
+	if platform == "windows" {
+		return discoverWindowsServices()
+	}
+	return discoverLinuxServices()
+}
+
+func discoverLinuxServices() []hostService {
+	cmd := exec.Command("systemctl", "list-units", "--type=service", "--all", "--no-legend", "--no-pager")
+	out, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	services := make([]hostService, 0, 64)
+	for _, line := range strings.Split(string(out), "\n") {
+		fields := strings.Fields(strings.TrimSpace(line))
+		if len(fields) < 4 || !strings.HasSuffix(fields[0], ".service") {
+			continue
+		}
+		services = append(services, hostService{Name: fields[0], DisplayName: strings.Join(fields[3:], " "), Status: fields[2]})
+		if len(services) >= 500 {
+			break
+		}
+	}
+	return services
+}
+
+func discoverWindowsServices() []hostService {
+	cmd := exec.Command("sc.exe", "query", "state=", "all")
+	out, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	services := make([]hostService, 0, 64)
+	var current *hostService
+	for _, line := range strings.Split(string(out), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "SERVICE_NAME:") {
+			if current != nil {
+				services = append(services, *current)
+			}
+			current = &hostService{Name: strings.TrimSpace(strings.TrimPrefix(trimmed, "SERVICE_NAME:"))}
+			continue
+		}
+		if current == nil {
+			continue
+		}
+		if strings.HasPrefix(trimmed, "DISPLAY_NAME:") {
+			current.DisplayName = strings.TrimSpace(strings.TrimPrefix(trimmed, "DISPLAY_NAME:"))
+		} else if strings.HasPrefix(trimmed, "STATE") {
+			parts := strings.Fields(trimmed)
+			if len(parts) >= 4 {
+				current.Status = strings.ToLower(parts[3])
+			}
+		}
+	}
+	if current != nil {
+		services = append(services, *current)
+	}
+	if len(services) > 500 {
+		services = services[:500]
+	}
+	return services
 }
 
 func localHostIP() string {

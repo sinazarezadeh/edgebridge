@@ -44,3 +44,11 @@ func TestDiscoverLocalGuestForCrossPlatformClient(t *testing.T) {
 		t.Fatalf("unexpected local inventory: %#v", guests)
 	}
 }
+
+func TestDiscoverLocalServicesIsSafeWhenServiceManagerUnavailable(t *testing.T) {
+	if got := discoverLocalServices("unsupported"); got == nil {
+		// A nil result is valid on minimal containers without systemd; the
+		// important property is that discovery is best-effort and non-fatal.
+		return
+	}
+}

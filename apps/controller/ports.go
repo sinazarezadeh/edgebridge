@@ -15,12 +15,22 @@ type GuestResolver interface {
 
 type Node struct{ ID, Name, Status string }
 type Guest struct {
-	ID     string `json:"id"`
-	NodeID string `json:"node_id"`
-	Type   string `json:"type"`
-	Name   string `json:"name"`
-	Status string `json:"status"`
-	IP     string `json:"ip,omitempty"`
+	ID       string        `json:"id"`
+	NodeID   string        `json:"node_id"`
+	Type     string        `json:"type"`
+	Name     string        `json:"name"`
+	Status   string        `json:"status"`
+	IP       string        `json:"ip,omitempty"`
+	Services []HostService `json:"services,omitempty"`
+}
+
+// HostService is a read-only snapshot of a service discovered on a Linux or
+// Windows client. Lifecycle actions remain a separate, allow-listed API.
+type HostService struct {
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name,omitempty"`
+	Status      string `json:"status"`
+	Startup     string `json:"startup,omitempty"`
 }
 
 type DNSProvider interface {
