@@ -44,6 +44,7 @@ or runtime observation exists; `PENDING` must not be described as complete.
 - [x] Connected Clients view reports platform, heartbeat, status and inventory
 - [x] Linux and Windows client inventory reports the local host's discovered services (read-only)
 - [x] Linux and Windows Agent installers include the Rathole binary input
+- [x] Proxmox Agent installer accepts and installs a Rathole binary or HTTPS URL
 - [x] Linux and Windows Agent update scripts verify an optional SHA-256 and keep a rollback copy
 - [x] Allow-listed Linux/Windows service lifecycle API (start/stop/restart) with Agent execution guards and unit tests
 - [x] Isolated live Linux Agent smoke test: inventory, restart action, PostgreSQL report, checksum update and rollback-capable restart

@@ -2,7 +2,7 @@
 set -eu
 
 [ "$(id -u)" = 0 ] || { echo 'Run as root.' >&2; exit 1; }
-SOURCE="${1:?Usage: install-agent.sh AGENT_BINARY_OR_URL CONTROLLER_URL AGENT_ID NODE_ID API_TOKEN RATHOLE_REMOTE_ADDR RATHOLE_TOKEN NOISE_PUBLIC_KEY [PROXMOX_ENV] [ENROLL_CONTROLLER_URL]}"
+SOURCE="${1:?Usage: install-agent.sh AGENT_BINARY_OR_URL CONTROLLER_URL AGENT_ID NODE_ID API_TOKEN RATHOLE_REMOTE_ADDR RATHOLE_TOKEN NOISE_PUBLIC_KEY [PROXMOX_ENV] [ENROLL_CONTROLLER_URL] [RATHOLE_BINARY_OR_URL]}"
 CONTROLLER_URL="${2:?missing Controller URL}"
 AGENT_ID="${3:?missing Agent ID}"
 NODE_ID="${4:?missing node ID}"
@@ -12,12 +12,23 @@ RATHOLE_TOKEN="${7:?missing Rathole token}"
 NOISE_PUBLIC_KEY="${8:?missing Rathole Noise public key}"
 PROXMOX_ENV="${9:-/etc/edgebridge/proxmox.env}"
 ENROLL_CONTROLLER_URL="${10:-${EDGE_CONTROLLER_ENROLL_URL:-$CONTROLLER_URL}}"
+RATHOLE_SOURCE="${11:-}"
 
 install -d -m 0700 /etc/edgebridge /var/lib/edgebridge
 case "$SOURCE" in
   http://*|https://*) curl -fsSL "$SOURCE" -o /usr/local/bin/edgebridge-agent ;;
   *) install -m 0755 "$SOURCE" /usr/local/bin/edgebridge-agent ;;
 esac
+if [ -n "$RATHOLE_SOURCE" ]; then
+  case "$RATHOLE_SOURCE" in
+    http://*|https://*) curl -fsSL "$RATHOLE_SOURCE" -o /usr/local/bin/rathole ;;
+    *) install -m 0755 "$RATHOLE_SOURCE" /usr/local/bin/rathole ;;
+  esac
+elif [ ! -x /usr/local/bin/rathole ]; then
+  echo "Rathole binary is missing; pass RATHOLE_BINARY_OR_URL as argument 11." >&2
+  exit 1
+fi
+chmod 0755 /usr/local/bin/edgebridge-agent /usr/local/bin/rathole
 cat > /etc/edgebridge/agent.env <<EOF
 EDGE_CONTROLLER_URL=$CONTROLLER_URL
 EDGE_CONTROLLER_ENROLL_URL=$ENROLL_CONTROLLER_URL

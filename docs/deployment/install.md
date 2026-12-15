@@ -26,14 +26,18 @@ storage files.
 ```sh
 sudo sh deploy/proxmox/install-agent.sh /tmp/edgebridge-agent \
   https://controller.example.com pve-h-s1 h-s1 \
-  '<EDGE_API_TOKEN>' vps.example.com:2333 '<RATHOLE_TOKEN>' '<NOISE_PUBLIC_KEY>'
+  '<EDGE_API_TOKEN>' vps.example.com:2333 '<RATHOLE_TOKEN>' '<NOISE_PUBLIC_KEY>' \
+  /etc/edgebridge/proxmox.env https://controller.example.com \
+  /tmp/rathole
 sudo sh deploy/proxmox/install.sh https://controller.example.com
 ```
 
 The Agent runs on the Proxmox node and uses `https://127.0.0.1:8006` when
 `PROXMOX_API_URL` is absent or empty. The Proxmox token ID and secret are still
 required in the environment file; a custom API URL remains supported for a
-split-management deployment.
+split-management deployment. Argument 11 may be a local Rathole binary or an
+HTTPS download URL. If it is omitted, `/usr/local/bin/rathole` must already
+exist and be executable.
 
 For a remote Controller, use its HTTPS URL. Reload the browser with Ctrl+F5.
 

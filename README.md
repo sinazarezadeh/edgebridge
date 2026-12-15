@@ -30,7 +30,8 @@ On the Proxmox node, install the Agent and then the panel bridge:
 ```sh
 sudo sh deploy/proxmox/install-agent.sh /path/to/edgebridge-agent \
   https://vps.example.com:18081 pve-h-s1 h-s1 '<EDGE_API_TOKEN>' \
-  vps.example.com:2333 '<RATHOLE_TOKEN>' '<NOISE_PUBLIC_KEY>'
+  vps.example.com:2333 '<RATHOLE_TOKEN>' '<NOISE_PUBLIC_KEY>' \
+  /etc/edgebridge/proxmox.env https://vps.example.com:18081 /path/to/rathole
 sudo sh deploy/proxmox/install.sh https://vps.example.com:18081
 ```
 
