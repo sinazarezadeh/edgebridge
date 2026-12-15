@@ -372,6 +372,29 @@ func TestInventoryHandler(t *testing.T) {
 	}
 }
 
+func TestCloudflareZoneImportFollowsPagination(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer cf-token" {
+			t.Fatalf("missing Cloudflare authorization")
+		}
+		page := r.URL.Query().Get("page")
+		if page == "1" {
+			_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"z1","name":"one.example","status":"active"}],"result_info":{"total_pages":2}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"z2","name":"two.example","status":"active"}],"result_info":{"total_pages":2}}`))
+	}))
+	defer server.Close()
+	t.Setenv("CLOUDFLARE_API_URL", server.URL)
+	t.Setenv("CLOUDFLARE_API_TOKEN", "cf-token")
+	t.Setenv("CLOUDFLARE_ACCOUNT_ID", "account")
+	w := httptest.NewRecorder()
+	settingsHandler(w, httptest.NewRequest("GET", "/api/v1/settings/cloudflare/zones", nil))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "one.example") || !strings.Contains(w.Body.String(), "two.example") {
+		t.Fatalf("pagination import failed: %d %s", w.Code, w.Body.String())
+	}
+}
+
 func TestPipelineRollsBackWhenDNSFails(t *testing.T) {
 	tunnel := &fakeTunnel{}
 	proxy := &fakeProxy{}

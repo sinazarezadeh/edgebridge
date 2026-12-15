@@ -77,6 +77,7 @@ or runtime observation exists; `PENDING` must not be described as complete.
 - [x] Zone import endpoint is routed and returns HTTP 200 with a valid token
 - [x] Domain picker supports selecting individual imported zones
 - [x] Account mode supports zone discovery by Account ID when the token is scoped to All zones
+- [x] Zone import follows Cloudflare pagination (unit-tested with multiple pages)
 - [x] Single-zone mode remains supported for least-privilege deployments
 - [ ] Cloudflare token with All zones + Zone Read + DNS Edit tested against two real zones
 - [ ] Live ACME HTTP-01 certificate issuance and renewal
