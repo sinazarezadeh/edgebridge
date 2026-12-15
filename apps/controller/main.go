@@ -1331,7 +1331,14 @@ func main() {
 	mux.HandleFunc("/api/v1/settings/", settingsHandler)
 	mux.HandleFunc("/api/v1/auth/login", loginHandler(apiToken, adminUser, adminPassword))
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
-	mux.Handle("/", http.FileServer(http.Dir("apps/web/public")))
+	webRoot := "apps/web/dist"
+	if _, err := os.Stat(webRoot); err != nil {
+		// Docker copies the production build into public; local go run uses dist
+		// when the frontend has been built and keeps the dependency-free fallback
+		// only when no frontend build is available.
+		webRoot = "apps/web/public"
+	}
+	mux.Handle("/", http.FileServer(http.Dir(webRoot)))
 	log.Printf("edgebridge controller listening on %s", addr)
 	tokens := map[string]string{"admin": apiToken}
 	if v := os.Getenv("EDGE_ADMIN_TOKEN"); v != "" {
