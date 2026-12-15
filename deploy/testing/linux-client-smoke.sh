@@ -13,6 +13,12 @@ CT_AGENT="/tmp/edgebridge-agent-linux-smoke"
 CT_LOG="/tmp/edgebridge-linux-smoke.log"
 CT_PID="/tmp/edgebridge-linux-smoke.pid"
 
+if [ "${CLEANUP_ONLY:-0}" = 1 ]; then
+  pct exec "$CTID" -- sh -c "if [ -f '$CT_PID' ]; then kill \$(cat '$CT_PID') 2>/dev/null || true; fi; rm -f '$CT_AGENT' '$CT_LOG' '$CT_PID'" >/dev/null 2>&1 || true
+  rm -f "$AGENT_SOURCE" "$0"
+  exit 0
+fi
+
 [ "$(id -u)" = 0 ] || { echo 'Run as root on the Proxmox node.' >&2; exit 1; }
 [ -r "$AGENT_SOURCE" ] || { echo "Missing Agent binary: $AGENT_SOURCE" >&2; exit 1; }
 [ -r "$ENV_FILE" ] || { echo "Missing Agent environment: $ENV_FILE" >&2; exit 1; }
