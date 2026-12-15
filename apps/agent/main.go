@@ -152,7 +152,7 @@ func safeName(s string) string {
 	return b.String()
 }
 
-func main() {
+func runAgent() {
 	controller := os.Getenv("EDGE_CONTROLLER_URL")
 	if controller == "" {
 		controller = "http://localhost:8080"
@@ -251,6 +251,10 @@ func postInventory(controller, agentID, nodeID, token string, client *http.Clien
 }
 
 func discoverGuests(nodeID string) []guest {
+	platform := strings.ToLower(strings.TrimSpace(os.Getenv("EDGE_CLIENT_PLATFORM")))
+	if platform != "" && platform != "proxmox" {
+		return discoverLocalGuests(nodeID, platform)
+	}
 	base, tokenID, tokenSecret := os.Getenv("PROXMOX_API_URL"), os.Getenv("PROXMOX_TOKEN_ID"), os.Getenv("PROXMOX_TOKEN_SECRET")
 	if base == "" || tokenID == "" || tokenSecret == "" {
 		return nil
@@ -302,6 +306,46 @@ func discoverGuests(nodeID string) []guest {
 		}
 	}
 	return out
+}
+
+func discoverLocalGuests(nodeID, platform string) []guest {
+	name, err := os.Hostname()
+	if err != nil || name == "" {
+		name = nodeID
+	}
+	if platform == "" {
+		platform = "linux"
+	}
+	return []guest{{ID: "host", NodeID: nodeID, Type: platform, Name: name, Status: "running", IP: localHostIP()}}
+}
+
+func localHostIP() string {
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return ""
+	}
+	for _, iface := range interfaces {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addresses, _ := iface.Addrs()
+		for _, address := range addresses {
+			var ip net.IP
+			switch value := address.(type) {
+			case *net.IPNet:
+				ip = value.IP
+			case *net.IPAddr:
+				ip = value.IP
+			}
+			if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+				continue
+			}
+			if ip4 := ip.To4(); ip4 != nil {
+				return ip4.String()
+			}
+		}
+	}
+	return ""
 }
 
 func qemuGuestIP(get func(string, any) error, nodeID, id string) string {

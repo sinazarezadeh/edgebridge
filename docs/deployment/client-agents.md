@@ -1,0 +1,58 @@
+# EdgeBridge client agents
+
+EdgeBridge uses one Controller protocol for all client platforms. The Agent
+reports a platform-specific inventory, receives desired services, starts the
+Rathole client for each desired route, and reports lifecycle state back to the
+Controller.
+
+## Supported client modes
+
+- **Proxmox**: inventory is read through the local Proxmox REST API. The
+  Proxmox panel plugin launches the Controller UI; the Agent remains the
+  tunnel and inventory bridge.
+- **Linux**: the Agent advertises the host as a selectable `linux/host` guest,
+  runs under systemd, and manages Rathole routes for host services.
+- **Windows**: the Agent advertises the host as a selectable `windows/host`
+  guest and runs as the native `EdgeBridgeAgent` Windows service.
+
+For Linux and Windows, the first client release manages EdgeBridge routes and
+host inventory. It does not execute arbitrary commands or install third-party
+applications on behalf of the Controller.
+
+## Linux installation
+
+Run the installer as root with the Agent binary (or HTTPS URL), Controller
+identity, and Rathole parameters:
+
+```sh
+sudo sh deploy/linux/install-agent.sh ./edgebridge-agent \
+  https://edgebridge.example.com linux-01 linux-01 API_TOKEN \
+  203.0.113.10:2333 RATHOLE_TOKEN NOISE_SERVER_PUBLIC_KEY
+```
+
+The installer creates `/etc/edgebridge/agent.env`, installs the systemd unit,
+and enables automatic restart.
+
+## Windows installation
+
+Open an elevated PowerShell session and run:
+
+```powershell
+Set-ExecutionPolicy Bypass -Scope Process
+.\deploy\windows\install-agent.ps1 `
+  -Source .\edgebridge-agent.exe `
+  -ControllerUrl https://edgebridge.example.com `
+  -AgentId win-01 -NodeId win-01 -ApiToken API_TOKEN `
+  -RatholeRemoteAddr 203.0.113.10:2333 `
+  -RatholeToken RATHOLE_TOKEN -NoisePublicKey NOISE_SERVER_PUBLIC_KEY
+```
+
+The installer registers `EdgeBridgeAgent` as an automatic Windows service and
+stores configuration in machine environment variables under the EdgeBridge
+installation directory.
+
+## Security boundary
+
+Enrollment tokens, API tokens, Rathole tokens, and private TLS keys are never
+returned by inventory endpoints. Use a dedicated Agent identity per host and
+rotate enrollment/API credentials when a host is decommissioned.

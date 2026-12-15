@@ -33,3 +33,14 @@ func TestDiscoverGuestsIncludesQEMUGuestAgentIP(t *testing.T) {
 		t.Fatalf("unexpected inventory: %#v", guests)
 	}
 }
+
+func TestDiscoverLocalGuestForCrossPlatformClient(t *testing.T) {
+	t.Setenv("EDGE_CLIENT_PLATFORM", "windows")
+	t.Setenv("PROXMOX_API_URL", "")
+	t.Setenv("PROXMOX_TOKEN_ID", "")
+	t.Setenv("PROXMOX_TOKEN_SECRET", "")
+	guests := discoverGuests("win-node")
+	if len(guests) != 1 || guests[0].ID != "host" || guests[0].NodeID != "win-node" || guests[0].Type != "windows" || guests[0].Status != "running" {
+		t.Fatalf("unexpected local inventory: %#v", guests)
+	}
+}
