@@ -29,7 +29,7 @@ or runtime observation exists; `PENDING` must not be described as complete.
 - [x] `Idempotency-Key` replay behavior implemented, hashed at rest, and unit tested
 - [x] PostgreSQL persistence for idempotency records across Controller restarts
 - [x] Per-client rate limiting and `X-Request-ID` correlation headers with unit tests
-- [ ] Encrypted-at-rest secret storage with key rotation
+- [x] AES-256-GCM encrypted settings at rest with previous-key rotation support and unit tests
 
 ## Proxmox and Agent
 

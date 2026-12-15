@@ -758,7 +758,9 @@ func settingsHandler(w http.ResponseWriter, r *http.Request) {
 		path := filepath.Join(dir, "settings.json")
 		clean := map[string]string{}
 		if old, err := os.ReadFile(path); err == nil {
-			_ = json.Unmarshal(old, &clean)
+			if decoded, _, decodeErr := decodeSettings(old); decodeErr == nil {
+				clean = decoded
+			}
 		}
 		for k, v := range in {
 			if !allowed[k] {
@@ -776,7 +778,11 @@ func settingsHandler(w http.ResponseWriter, r *http.Request) {
 			}
 			clean[k] = v
 		}
-		b, _ := json.Marshal(clean)
+		b, err := encodeSettings(clean)
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": "settings_encryption_failed"})
+			return
+		}
 		if err := os.WriteFile(path, b, 0600); err != nil {
 			writeJSON(w, 500, map[string]string{"error": "settings_write_failed"})
 			return
@@ -1404,12 +1410,17 @@ func loadRuntimeSettings() {
 	if err != nil {
 		return
 	}
-	var m map[string]string
-	if json.Unmarshal(b, &m) != nil {
+	m, encrypted, err := decodeSettings(b)
+	if err != nil {
 		return
 	}
 	for k, v := range m {
 		os.Setenv(k, v)
+	}
+	if (!encrypted || os.Getenv("EDGE_SETTINGS_ENCRYPTION_KEY_PREVIOUS") != "") && os.Getenv("EDGE_SETTINGS_ENCRYPTION_KEY") != "" {
+		if secured, err := encodeSettings(m); err == nil {
+			_ = os.WriteFile(filepath.Join(dir, "settings.json"), secured, 0600)
+		}
 	}
 }
 

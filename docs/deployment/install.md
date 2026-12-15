@@ -60,6 +60,7 @@ Set these values in a secret environment file, never in Git:
 ```env
 EDGE_DATABASE_URL=postgres://...
 EDGE_DB_PASSWORD=<generated-by-vps-installer>
+EDGE_SETTINGS_ENCRYPTION_KEY=<generated-by-vps-installer>
 EDGE_API_TOKEN=...
 PROXMOX_API_URL=https://127.0.0.1:8006
 PROXMOX_TOKEN_ID=...
@@ -79,6 +80,12 @@ Rathole X25519 server key; copy only its public key into the Agent environment
 as `RATHOLE_NOISE_REMOTE_PUBLIC_KEY`. For wildcard certificates, configure a
 DNS-01-capable ACME provider and store the resulting certificate/key on the
 VPS. Do not send private keys through the browser API.
+
+Integration settings are encrypted with AES-256-GCM before being written to
+the runtime volume. To rotate the settings key, temporarily set the new value
+in `EDGE_SETTINGS_ENCRYPTION_KEY` and the old value in
+`EDGE_SETTINGS_ENCRYPTION_KEY_PREVIOUS`, restart the Controller once, then
+remove the previous-key variable and restart again.
 
 ## 4. Publish a service
 
