@@ -76,6 +76,9 @@ Set-ExecutionPolicy Bypass -Scope Process
 The installer registers `EdgeBridgeAgent` as an automatic Windows service and
 stores configuration in machine environment variables under the EdgeBridge
 installation directory.
+The service name defaults to `EdgeBridgeAgent`; set
+`EDGE_WINDOWS_SERVICE_NAME` before registration when an isolated test service
+name is required.
 
 To update it from an elevated PowerShell session, with an optional SHA-256
 check and automatic rollback if the service cannot restart:
