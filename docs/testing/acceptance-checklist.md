@@ -11,6 +11,7 @@ or runtime observation exists; `PENDING` must not be described as complete.
 - [x] Controller and Agent build for `GOAMD64=v1`
 - [x] Agent cross-build for Windows amd64 and local-host inventory unit test
 - [x] MIT license, install scripts and GitHub repository are present
+- [x] GitHub Actions cross-build artifacts and tag-based release packaging are defined
 - [x] Docker Compose VPS deployment and PostgreSQL healthcheck are present
 
 ## Controller and API
