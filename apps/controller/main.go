@@ -54,6 +54,7 @@ type Service struct {
 type Agent struct {
 	ID            string    `json:"id"`
 	NodeID        string    `json:"node_id"`
+	Platform      string    `json:"platform,omitempty"`
 	Version       string    `json:"version"`
 	Status        string    `json:"status"`
 	LastHeartbeat time.Time `json:"last_heartbeat"`

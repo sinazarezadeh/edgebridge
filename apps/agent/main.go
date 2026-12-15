@@ -21,9 +21,10 @@ import (
 )
 
 type heartbeat struct {
-	ID      string `json:"id"`
-	NodeID  string `json:"node_id"`
-	Version string `json:"version"`
+	ID       string `json:"id"`
+	NodeID   string `json:"node_id"`
+	Version  string `json:"version"`
+	Platform string `json:"platform,omitempty"`
 }
 type guest struct {
 	ID     string `json:"id"`
@@ -190,7 +191,11 @@ func runAgent() {
 		tunnels.dir = "/var/lib/edgebridge"
 	}
 	send := func() {
-		b, _ := json.Marshal(heartbeat{ID: id, NodeID: node, Version: "0.1.0"})
+		platform := strings.ToLower(strings.TrimSpace(os.Getenv("EDGE_CLIENT_PLATFORM")))
+		if platform == "" {
+			platform = "proxmox"
+		}
+		b, _ := json.Marshal(heartbeat{ID: id, NodeID: node, Version: "0.1.0", Platform: platform})
 		req, _ := http.NewRequest(http.MethodPost, controller+"/api/v1/agents", bytes.NewReader(b))
 		req.Header.Set("Content-Type", "application/json")
 		if token != "" {
