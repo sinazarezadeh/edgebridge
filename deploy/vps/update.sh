@@ -21,10 +21,17 @@ docker compose --env-file "$ENV_FILE" -f "$COMPOSE" build controller
 echo 'Replacing only the Controller container...'
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE" up -d --no-deps controller
 
-if ! curl -fsS --max-time 15 http://127.0.0.1:18081/health >/dev/null; then
-  echo 'Controller health check failed.' >&2
-  exit 1
-fi
+healthy=0
+i=1
+while [ "$i" -le 30 ]; do
+  if curl -fsS --max-time 5 http://127.0.0.1:18081/health >/dev/null; then
+    healthy=1
+    break
+  fi
+  sleep 1
+  i=$((i + 1))
+done
+[ "$healthy" = 1 ] || { echo 'Controller health check failed after 30 seconds.' >&2; exit 1; }
 if [ "$NGINX_WAS_ACTIVE" = 1 ] && ! systemctl is-active --quiet nginx.service; then
   echo 'Nginx was active before the update but is not active now.' >&2
   exit 1
