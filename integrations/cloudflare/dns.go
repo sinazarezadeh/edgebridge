@@ -111,8 +111,8 @@ func (c *Client) zoneForHostname(hostname string) (string, error) {
 	if c.AccountID == "" && c.ZoneID != "" {
 		return c.ZoneID, nil
 	}
-	q := url.QueryEscape(hostname)
-	endpoint := c.BaseURL + "/zones?per_page=100&name=" + q
+	hostname = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(hostname)), ".")
+	endpoint := c.BaseURL + "/zones?per_page=100"
 	if c.AccountID != "" {
 		endpoint += "&account.id=" + url.QueryEscape(c.AccountID)
 	}
@@ -133,10 +133,17 @@ func (c *Client) zoneForHostname(hostname string) (string, error) {
 	if resp.StatusCode/100 != 2 || !out.Success {
 		return "", fmt.Errorf("cloudflare zone lookup failed")
 	}
-	if len(out.Result) == 0 {
+	best := struct{ ID, Name string }{}
+	for _, z := range out.Result {
+		name := strings.ToLower(strings.TrimSuffix(z.Name, "."))
+		if (hostname == name || strings.HasSuffix(hostname, "."+name)) && len(name) > len(best.Name) {
+			best.ID, best.Name = z.ID, name
+		}
+	}
+	if best.ID == "" {
 		return "", fmt.Errorf("no Cloudflare zone found for %s", hostname)
 	}
-	return out.Result[0].ID, nil
+	return best.ID, nil
 }
 func (c *Client) EnsureRecord(hostname, address string) error {
 	return c.ensureRecord(hostname, address, c.Proxied)
