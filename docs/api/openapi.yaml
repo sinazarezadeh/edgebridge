@@ -33,8 +33,18 @@ paths:
   /services/{id}/suspend:
     post: {summary: Suspend service, parameters: [{in: path, name: id, required: true, schema: {type: string}}], responses: {'200': {description: Suspended}}}
   /agents:
-    get: {summary: List agents, responses: {'200': {description: OK}}}
-    post: {summary: Agent heartbeat, responses: {'200': {description: OK}}}
+    get:
+      summary: List connected agents
+      responses:
+        '200':
+          description: Connected agents and their last reported inventory
+          content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Agent'}}}}
+    post:
+      summary: Agent heartbeat and inventory report
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/AgentHeartbeat'}}}
+      responses: {'200': {description: Accepted}, '401': {description: Unauthorized}}
   /agents/enroll:
     post:
       summary: Enroll an Agent CSR and issue a short-lived client certificate
@@ -83,6 +93,26 @@ components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer}
   schemas:
+    Agent:
+      type: object
+      required: [id, node_id, platform, status]
+      properties:
+        id: {type: string}
+        node_id: {type: string}
+        platform: {type: string, enum: [proxmox, linux, windows]}
+        version: {type: string}
+        status: {type: string, enum: [Online, Offline]}
+        last_heartbeat: {type: string, format: date-time}
+        guest_count: {type: integer, minimum: 0}
+    AgentHeartbeat:
+      type: object
+      required: [agent_id, node_id]
+      properties:
+        agent_id: {type: string}
+        node_id: {type: string}
+        platform: {type: string, enum: [proxmox, linux, windows], default: proxmox}
+        version: {type: string}
+        inventory: {type: array, items: {type: object}}
     ServiceInput:
       type: object
       required: [name, hostname, target_port]

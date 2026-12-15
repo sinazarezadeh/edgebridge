@@ -15,9 +15,12 @@ Controller.
 - **Windows**: the Agent advertises the host as a selectable `windows/host`
   guest and runs as the native `EdgeBridgeAgent` Windows service.
 
-For Linux and Windows, the first client release manages EdgeBridge routes and
-host inventory. It does not execute arbitrary commands or install third-party
-applications on behalf of the Controller.
+For Linux and Windows, the current client release manages EdgeBridge routes and
+reports the local host as inventory. It does not yet execute arbitrary commands,
+perform operating-system service lifecycle actions, or install third-party
+applications on behalf of the Controller. Those actions require a separate,
+allow-listed lifecycle API and are intentionally outside the current release
+scope.
 
 ## Linux installation
 
