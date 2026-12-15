@@ -229,6 +229,10 @@ func (s *Store) servicesHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "invalid_service"})
 		return
 	}
+	if in.GuestID != "" && strings.EqualFold(strings.TrimSpace(in.NodeID), "undefined") {
+		writeJSON(w, 400, map[string]string{"error": "invalid_guest_selection"})
+		return
+	}
 	now := time.Now().UTC()
 	if in.OutPort > 0 {
 		in.TargetPort = in.OutPort
@@ -306,6 +310,10 @@ func (s *Store) serviceDetail(w http.ResponseWriter, r *http.Request) {
 			svc.Name = in.Name
 		}
 		if in.NodeID != "" {
+			if strings.EqualFold(strings.TrimSpace(in.NodeID), "undefined") {
+				writeJSON(w, 400, map[string]string{"error": "invalid_guest_selection"})
+				return
+			}
 			svc.NodeID = in.NodeID
 		}
 		if in.GuestID != "" {

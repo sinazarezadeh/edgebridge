@@ -153,6 +153,16 @@ func TestUpdateService(t *testing.T) {
 	}
 }
 
+func TestRejectsUndefinedGuestNode(t *testing.T) {
+	s := NewStore()
+	r := httptest.NewRequest("POST", "/api/v1/services", strings.NewReader(`{"name":"ssh","hostname":"ssh.example.com","node_id":"undefined","guest_id":"100","target_port":22}`))
+	w := httptest.NewRecorder()
+	s.servicesHandler(w, r)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid_guest_selection") {
+		t.Fatalf("expected invalid guest selection, status=%d body=%s", w.Code, w.Body.String())
+	}
+}
+
 func TestAuthMiddleware(t *testing.T) {
 	h := auth("secret", "admin", "password")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
 	r := httptest.NewRequest("GET", "/api/v1/services", nil)
