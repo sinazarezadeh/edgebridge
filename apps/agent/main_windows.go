@@ -11,6 +11,13 @@ import (
 
 type edgeBridgeService struct{}
 
+func windowsServiceName() string {
+	if name := os.Getenv("EDGE_WINDOWS_SERVICE_NAME"); name != "" {
+		return name
+	}
+	return "EdgeBridgeAgent"
+}
+
 func (edgeBridgeService) Execute(_ []string, requests <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
 	status <- svc.Status{State: svc.StartPending}
 	go runAgent()
@@ -29,7 +36,7 @@ func (edgeBridgeService) Execute(_ []string, requests <-chan svc.ChangeRequest, 
 
 func main() {
 	if isWindowsService, err := svc.IsWindowsService(); err == nil && isWindowsService {
-		if err := svc.Run("EdgeBridgeAgent", edgeBridgeService{}); err != nil {
+		if err := svc.Run(windowsServiceName(), edgeBridgeService{}); err != nil {
 			log.Fatal(err)
 		}
 		return
