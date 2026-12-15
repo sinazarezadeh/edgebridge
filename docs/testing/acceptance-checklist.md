@@ -27,7 +27,7 @@ or runtime observation exists; `PENDING` must not be described as complete.
 - [x] Custom certificate API validates matching PEM/key pairs and keeps private keys out of responses
 - [ ] Full RBAC authorization matrix tested for every mutating endpoint
 - [ ] Idempotency-Key behavior implemented and tested for create/publish/delete
-- [ ] Rate limiting and API request correlation IDs
+- [x] Per-client rate limiting and `X-Request-ID` correlation headers with unit tests
 - [ ] Encrypted-at-rest secret storage with key rotation
 
 ## Proxmox and Agent

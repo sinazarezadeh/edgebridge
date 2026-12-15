@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -1047,6 +1048,59 @@ func cors(next http.Handler) http.Handler {
 	})
 }
 
+type rateWindow struct {
+	started time.Time
+	count   int
+}
+
+type rateLimiter struct {
+	mu      sync.Mutex
+	clients map[string]rateWindow
+	limit   int
+	window  time.Duration
+}
+
+func newRateLimiter(limit int, window time.Duration) *rateLimiter {
+	return &rateLimiter{clients: map[string]rateWindow{}, limit: limit, window: window}
+}
+
+func (l *rateLimiter) allow(client string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	w := l.clients[client]
+	if w.started.IsZero() || now.Sub(w.started) >= l.window {
+		l.clients[client] = rateWindow{started: now, count: 1}
+		return true
+	}
+	if w.count >= l.limit {
+		return false
+	}
+	w.count++
+	l.clients[client] = w
+	return true
+}
+
+func requestControls(next http.Handler) http.Handler {
+	limiter := newRateLimiter(120, time.Minute)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestID := strings.TrimSpace(r.Header.Get("X-Request-ID"))
+		if requestID == "" || len(requestID) > 128 {
+			requestID = fmt.Sprintf("req-%d", time.Now().UTC().UnixNano())
+		}
+		w.Header().Set("X-Request-ID", requestID)
+		client := r.RemoteAddr
+		if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+			client = host
+		}
+		if !limiter.allow(client, time.Now()) {
+			w.Header().Set("Retry-After", "60")
+			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate_limit_exceeded", "request_id": requestID})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func auth(token, adminUser, adminPassword string) func(http.Handler) http.Handler {
 	return authRoles(map[string]string{"admin": token}, adminUser, adminPassword)
 }
@@ -1218,7 +1272,7 @@ func main() {
 	}
 	tokens["operator"] = os.Getenv("EDGE_OPERATOR_TOKEN")
 	tokens["viewer"] = os.Getenv("EDGE_VIEWER_TOKEN")
-	handler := cors(authRoles(tokens, adminUser, adminPassword)(mux))
+	handler := requestControls(cors(authRoles(tokens, adminUser, adminPassword)(mux)))
 	server := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	certFile, keyFile := os.Getenv("EDGE_TLS_CERT_FILE"), os.Getenv("EDGE_TLS_KEY_FILE")
 	mtlsAddr := os.Getenv("EDGE_MTLS_ADDR")

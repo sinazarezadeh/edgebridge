@@ -256,6 +256,22 @@ func TestRBACRoles(t *testing.T) {
 	}
 }
 
+func TestRequestControlsAddsCorrelationIDAndLimitsClients(t *testing.T) {
+	h := requestControls(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	r := httptest.NewRequest("GET", "/health", nil)
+	r.RemoteAddr = "192.0.2.10:1234"
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusNoContent || w.Header().Get("X-Request-ID") == "" {
+		t.Fatalf("missing request correlation ID: status=%d headers=%v", w.Code, w.Header())
+	}
+	limiter := newRateLimiter(1, time.Minute)
+	now := time.Now()
+	if !limiter.allow("client", now) || limiter.allow("client", now) {
+		t.Fatal("rate limiter did not reject the second request")
+	}
+}
+
 func TestAuditLogRecordsEvents(t *testing.T) {
 	s := NewStore()
 	s.audit("service.created", "service", "svc-1", map[string]any{"hostname": "demo.example.com"})
