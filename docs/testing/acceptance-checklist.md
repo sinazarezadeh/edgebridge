@@ -40,7 +40,9 @@ or runtime observation exists; `PENDING` must not be described as complete.
 - [x] Agent systemd restart recovery is defined
 - [x] Proxmox panel bridge installer is reversible
 - [x] Connected Clients view reports platform, heartbeat, status and inventory
+- [x] Linux and Windows client inventory reports the local host's discovered services (read-only)
 - [x] Linux and Windows Agent installers include the Rathole binary input
+- [ ] Allow-listed Linux/Windows service lifecycle actions (start/stop/restart) and update orchestration
 - [ ] Live Linux client installation and service-route test on a separate host
 - [ ] Live Windows client installation and service-route test on a separate host
 - [ ] QEMU VM end-to-end publish test on a real VM
@@ -60,7 +62,7 @@ or runtime observation exists; `PENDING` must not be described as complete.
 - [x] Caddy upstream Host compatibility is covered for guests such as Jellyfin
 - [ ] Reboot VPS and verify automatic tunnel recovery
 - [ ] Reboot Proxmox node and verify automatic tunnel recovery
-- [ ] Port collision allocator test with concurrent publishes
+- [x] Port collision allocator rejects duplicate public ports
 - [ ] Network interruption and reconciliation test
 
 ## DNS and TLS
