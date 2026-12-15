@@ -272,6 +272,48 @@ func TestRBACRoles(t *testing.T) {
 	}
 }
 
+func TestRBACMutationMatrix(t *testing.T) {
+	h := authRoles(map[string]string{"admin": "a", "operator": "o", "viewer": "v"}, "admin", "password")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	cases := []struct {
+		method, path string
+		operator     int
+	}{
+		{http.MethodPost, "/api/v1/services", http.StatusNoContent},
+		{http.MethodPut, "/api/v1/services/svc-1", http.StatusNoContent},
+		{http.MethodDelete, "/api/v1/services/svc-1", http.StatusNoContent},
+		{http.MethodPost, "/api/v1/services/svc-1/publish", http.StatusNoContent},
+		{http.MethodPost, "/api/v1/services/svc-1/validate", http.StatusNoContent},
+		{http.MethodPost, "/api/v1/services/svc-1/resume", http.StatusNoContent},
+		{http.MethodPost, "/api/v1/services/svc-1/suspend", http.StatusNoContent},
+		{http.MethodPost, "/api/v1/domains", http.StatusNoContent},
+		{http.MethodDelete, "/api/v1/domains/example.com", http.StatusNoContent},
+		{http.MethodPost, "/api/v1/certificates", http.StatusNoContent},
+		{http.MethodDelete, "/api/v1/certificates/cert-1", http.StatusNoContent},
+		{http.MethodPost, "/api/v1/settings", http.StatusForbidden},
+		{http.MethodPost, "/api/v1/agents", http.StatusForbidden},
+		{http.MethodPost, "/api/v1/agents/a/report", http.StatusForbidden},
+		{http.MethodPost, "/api/v1/agents/a/inventory", http.StatusForbidden},
+		{http.MethodPost, "/api/v1/agents/a/host-services/sshd.service/action", http.StatusForbidden},
+	}
+	for _, tc := range cases {
+		for role, token := range map[string]string{"admin": "a", "operator": "o", "viewer": "v"} {
+			r := httptest.NewRequest(tc.method, tc.path, nil)
+			r.Header.Set("Authorization", "Bearer "+token)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			want := tc.operator
+			if role == "admin" {
+				want = http.StatusNoContent
+			} else if role == "viewer" {
+				want = http.StatusForbidden
+			}
+			if w.Code != want {
+				t.Fatalf("%s %s as %s: got %d want %d", tc.method, tc.path, role, w.Code, want)
+			}
+		}
+	}
+}
+
 func TestRequestControlsAddsCorrelationIDAndLimitsClients(t *testing.T) {
 	h := requestControls(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 	r := httptest.NewRequest("GET", "/health", nil)
