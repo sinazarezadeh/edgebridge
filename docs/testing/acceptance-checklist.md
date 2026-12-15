@@ -17,6 +17,7 @@ or runtime observation exists; `PENDING` must not be described as complete.
 ## Controller and API
 
 - [x] Health endpoint returns `{"status":"ok"}` on the deployed VPS
+- [x] Safe VPS updater exercised on the deployed host; Controller rebuilt without restarting PostgreSQL or Nginx
 - [x] Bearer login and admin/operator/viewer token paths exist
 - [x] Service states include Draft, Provisioning, Active, Suspended, Failed and Deleted
 - [x] Publish is asynchronous and records Jobs/Audit events
