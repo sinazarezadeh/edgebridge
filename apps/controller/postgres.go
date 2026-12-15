@@ -64,6 +64,21 @@ status TEXT NOT NULL, error_message TEXT, created_at TIMESTAMPTZ NOT NULL, updat
 		return err
 	}
 	_, err = r.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS host_service_actions (agent_id TEXT NOT NULL, service_name TEXT NOT NULL, action TEXT NOT NULL, status TEXT NOT NULL, error_message TEXT, updated_at TIMESTAMPTZ NOT NULL, PRIMARY KEY(agent_id, service_name))`)
+	if err != nil {
+		return err
+	}
+	_, err = r.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS idempotency_records (key TEXT PRIMARY KEY, status INTEGER NOT NULL, response_body BYTEA NOT NULL, created_at TIMESTAMPTZ NOT NULL)`)
+	return err
+}
+
+func (r *PostgresRepository) GetIdempotencyRecord(key string) (IdempotencyRecord, error) {
+	var x IdempotencyRecord
+	err := r.db.QueryRow(`SELECT key,status,response_body,created_at FROM idempotency_records WHERE key=$1`, key).Scan(&x.Key, &x.Status, &x.Body, &x.CreatedAt)
+	return x, err
+}
+
+func (r *PostgresRepository) SaveIdempotencyRecord(x IdempotencyRecord) error {
+	_, err := r.db.Exec(`INSERT INTO idempotency_records(key,status,response_body,created_at) VALUES($1,$2,$3,$4) ON CONFLICT(key) DO NOTHING`, x.Key, x.Status, x.Body, x.CreatedAt)
 	return err
 }
 

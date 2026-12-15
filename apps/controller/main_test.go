@@ -277,7 +277,7 @@ func TestIdempotencyReplaysMutationResponse(t *testing.T) {
 	h := idempotency(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
 		writeJSON(w, http.StatusCreated, map[string]int{"calls": calls})
-	}))
+	}), nil)
 	for i := 0; i < 2; i++ {
 		r := httptest.NewRequest("POST", "/api/v1/services", nil)
 		r.Header.Set("Idempotency-Key", "same-request")

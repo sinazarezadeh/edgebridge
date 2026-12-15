@@ -1,5 +1,7 @@
 package main
 
+import "time"
+
 // Repository boundaries keep the reconciliation and HTTP layers independent
 // from persistence. Store is the development implementation; Postgres is the
 // production implementation target.
@@ -26,6 +28,16 @@ type HostServiceActionRepository interface {
 	ListPendingHostServiceActions(agentID string) ([]HostServiceAction, error)
 	GetHostServiceAction(agentID, serviceName string) (HostServiceAction, error)
 	SaveHostServiceAction(HostServiceAction) error
+}
+type IdempotencyRecord struct {
+	Key       string
+	Status    int
+	Body      []byte
+	CreatedAt time.Time
+}
+type IdempotencyRepository interface {
+	GetIdempotencyRecord(key string) (IdempotencyRecord, error)
+	SaveIdempotencyRecord(IdempotencyRecord) error
 }
 
 type Provisioner interface {

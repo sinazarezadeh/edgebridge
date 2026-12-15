@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -1072,7 +1073,7 @@ type idempotencyStore struct {
 	items map[string]cachedResponse
 }
 
-func idempotency(next http.Handler) http.Handler {
+func idempotency(next http.Handler, repo IdempotencyRepository) http.Handler {
 	store := &idempotencyStore{items: map[string]cachedResponse{}}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
@@ -1080,7 +1081,8 @@ func idempotency(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		cacheKey := r.Header.Get("Authorization") + "\x00" + r.Method + "\x00" + r.URL.RequestURI() + "\x00" + key
+		rawKey := r.Header.Get("Authorization") + "\x00" + r.Method + "\x00" + r.URL.RequestURI() + "\x00" + key
+		cacheKey := fmt.Sprintf("%x", sha256.Sum256([]byte(rawKey)))
 		store.mu.Lock()
 		if cached, ok := store.items[cacheKey]; ok {
 			store.mu.Unlock()
@@ -1088,6 +1090,12 @@ func idempotency(next http.Handler) http.Handler {
 			return
 		}
 		store.mu.Unlock()
+		if repo != nil {
+			if persisted, err := repo.GetIdempotencyRecord(cacheKey); err == nil {
+				replayResponse(w, cachedResponse{status: persisted.Status, body: persisted.Body})
+				return
+			}
+		}
 		recorder := httptest.NewRecorder()
 		next.ServeHTTP(recorder, r)
 		if recorder.Code < 500 {
@@ -1095,6 +1103,9 @@ func idempotency(next http.Handler) http.Handler {
 			store.mu.Lock()
 			store.items[cacheKey] = cached
 			store.mu.Unlock()
+			if repo != nil {
+				_ = repo.SaveIdempotencyRecord(IdempotencyRecord{Key: cacheKey, Status: cached.status, Body: cached.body, CreatedAt: time.Now().UTC()})
+			}
 		}
 		replayResponse(w, cachedResponse{status: recorder.Code, headers: recorder.Header(), body: recorder.Body.Bytes()})
 	})
@@ -1322,7 +1333,11 @@ func main() {
 	}
 	tokens["operator"] = os.Getenv("EDGE_OPERATOR_TOKEN")
 	tokens["viewer"] = os.Getenv("EDGE_VIEWER_TOKEN")
-	handler := requestControls(idempotency(cors(authRoles(tokens, adminUser, adminPassword)(mux))))
+	var idempotencyRepo IdempotencyRepository
+	if repo, ok := store.repo.(IdempotencyRepository); ok {
+		idempotencyRepo = repo
+	}
+	handler := requestControls(idempotency(cors(authRoles(tokens, adminUser, adminPassword)(mux)), idempotencyRepo))
 	server := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	certFile, keyFile := os.Getenv("EDGE_TLS_CERT_FILE"), os.Getenv("EDGE_TLS_KEY_FILE")
 	mtlsAddr := os.Getenv("EDGE_MTLS_ADDR")
