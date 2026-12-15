@@ -56,6 +56,9 @@ go test ./...
 go run ./apps/controller
 ```
 
+On a Unix-like development host, `make verify` runs the repeatable local gate:
+Go tests, vet, frontend build, and Linux/Windows Agent cross-builds.
+
 Open http://localhost:8080. The controller starts with an in-memory store for local development. PostgreSQL is included in `deploy/compose/docker-compose.yml` and the schema is in `apps/controller/migrations`.
 
 For a protected local instance, set `EDGE_API_TOKEN`, `EDGE_ADMIN_USER`, and `EDGE_ADMIN_PASSWORD`. The login endpoint returns the configured bearer token; all API endpoints except health and login then require it. Compose sets `EDGE_DATABASE_URL` and uses PostgreSQL automatically.

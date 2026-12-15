@@ -13,3 +13,8 @@ tasks:
   build-agent:
     env: {GOOS: linux, GOARCH: amd64, GOAMD64: v1}
     cmds: [go build -trimpath -ldflags "-s -w" -o dist/edgebridge-agent ./apps/agent]
+  build-windows-agent:
+    env: {GOOS: windows, GOARCH: amd64, GOAMD64: v1}
+    cmds: [go build -trimpath -ldflags "-s -w" -o dist/edgebridge-agent-windows-amd64.exe ./apps/agent]
+  verify:
+    deps: [test, vet, web-build, build-agent, build-windows-agent]
