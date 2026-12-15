@@ -5,6 +5,7 @@ set -eu
 # values; it borrows the existing Agent environment only for this short test.
 CTID="${1:?Usage: linux-client-smoke.sh CTID AGENT_BINARY_ON_PVE}"
 AGENT_SOURCE="${2:?Usage: linux-client-smoke.sh CTID AGENT_BINARY_ON_PVE}"
+TEST_SERVICE="${3:-}"
 ENV_FILE="${EDGE_AGENT_ENV_FILE:-/etc/edgebridge/agent.env}"
 PROXMOX_ENV_FILE="${EDGE_PROXMOX_ENV_FILE:-/etc/edgebridge/proxmox.env}"
 TEST_AGENT_ID="edgebridge-ct${CTID}-linux-smoke"
@@ -53,4 +54,20 @@ while [ "$i" -le 30 ]; do
   i=$((i + 1))
 done
 [ "$verified" = 1 ] || { echo 'Linux CT Agent heartbeat/inventory was not observed.' >&2; exit 1; }
+if [ -n "$TEST_SERVICE" ]; then
+  curl -fsS -X POST -H "Authorization: Bearer $EDGE_API_TOKEN" -H 'Content-Type: application/json' \
+    -d '{"action":"restart"}' \
+    "$EDGE_CONTROLLER_URL/api/v1/agents/$TEST_AGENT_ID/host-services/$TEST_SERVICE/action" >/dev/null
+  i=1
+  while [ "$i" -le 15 ]; do
+    if pct exec "$CTID" systemctl is-active "$TEST_SERVICE" >/dev/null 2>&1; then
+      echo "Linux CT lifecycle smoke passed for $TEST_SERVICE."
+      exit 0
+    fi
+    sleep 1
+    i=$((i + 1))
+  done
+  echo "Linux CT lifecycle action did not leave $TEST_SERVICE active." >&2
+  exit 1
+fi
 echo "Linux CT Agent smoke passed for CT $CTID."

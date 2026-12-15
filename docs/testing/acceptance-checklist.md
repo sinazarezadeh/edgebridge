@@ -51,6 +51,7 @@ or runtime observation exists; `PENDING` must not be described as complete.
 - [x] Allow-listed Linux/Windows service lifecycle API (start/stop/restart) with Agent execution guards and unit tests
 - [x] Isolated live Linux Agent smoke test: inventory, restart action, PostgreSQL report, checksum update and rollback-capable restart
 - [x] Separate live Linux CT smoke: CT100 Agent log recorded heartbeat and inventory reports without restarting Jellyfin
+- [x] Separate live Linux CT lifecycle smoke: disposable `edgebridge-smoke.service` was restarted through the Controller API and remained active
 - [x] Isolated live Windows Agent smoke test: HTTPS heartbeat and `sc.exe` service inventory (345 services observed)
 - [ ] Live Linux/Windows service lifecycle action and update orchestration test on separate hosts
 - [ ] Live Linux client installation and service-route test on a separate host
