@@ -896,6 +896,18 @@ func (s *Store) agentDetailHandler(w http.ResponseWriter, r *http.Request) {
 			}
 			s.RUnlock()
 		}
+		s.RLock()
+		agentNodeID := s.agents[agentID].NodeID
+		s.RUnlock()
+		if agentNodeID != "" {
+			filtered := services[:0]
+			for _, x := range services {
+				if x.NodeID == "" || x.NodeID == agentNodeID {
+					filtered = append(filtered, x)
+				}
+			}
+			services = filtered
+		}
 		hostActions := []HostServiceAction{}
 		if repo, ok := s.repo.(HostServiceActionRepository); ok {
 			hostActions, _ = repo.ListPendingHostServiceActions(agentID)

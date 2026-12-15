@@ -194,6 +194,18 @@ func TestHostServiceActionRejectsUnsafeInput(t *testing.T) {
 	}
 }
 
+func TestDesiredStateIsScopedToAgentNode(t *testing.T) {
+	s := NewStore()
+	s.agents["agent-1"] = Agent{ID: "agent-1", NodeID: "linux-1"}
+	s.services["svc-1"] = Service{ID: "svc-1", NodeID: "linux-1", Status: Active}
+	s.services["svc-2"] = Service{ID: "svc-2", NodeID: "other-node", Status: Active}
+	w := httptest.NewRecorder()
+	s.agentDetailHandler(w, httptest.NewRequest("GET", "/api/v1/agents/agent-1/desired-state", nil))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"id":"svc-1"`) || strings.Contains(w.Body.String(), `"id":"svc-2"`) {
+		t.Fatalf("desired state was not node-scoped: %s", w.Body.String())
+	}
+}
+
 func TestAuthMiddleware(t *testing.T) {
 	h := auth("secret", "admin", "password")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
 	r := httptest.NewRequest("GET", "/api/v1/services", nil)
