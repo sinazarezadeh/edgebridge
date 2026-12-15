@@ -254,6 +254,22 @@ func TestRBACRoles(t *testing.T) {
 	if w.Code != 403 {
 		t.Fatalf("operator agents status=%d", w.Code)
 	}
+	for _, role := range []string{"viewer", "operator"} {
+		r = httptest.NewRequest("POST", "/api/v1/settings", nil)
+		r.Header.Set("Authorization", "Bearer "+map[string]string{"viewer": "v", "operator": "o"}[role])
+		w = httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 403 {
+			t.Fatalf("%s settings write status=%d", role, w.Code)
+		}
+	}
+	r = httptest.NewRequest("POST", "/api/v1/settings", nil)
+	r.Header.Set("Authorization", "Bearer a")
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 204 {
+		t.Fatalf("admin settings status=%d", w.Code)
+	}
 }
 
 func TestRequestControlsAddsCorrelationIDAndLimitsClients(t *testing.T) {

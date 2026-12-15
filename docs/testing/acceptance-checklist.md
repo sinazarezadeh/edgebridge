@@ -26,6 +26,7 @@ or runtime observation exists; `PENDING` must not be described as complete.
 - [x] Service editor exposes routing, public/guest ports and public/tunnel TLS settings
 - [x] Custom certificate API validates matching PEM/key pairs and keeps private keys out of responses
 - [ ] Full RBAC authorization matrix tested for every mutating endpoint
+- [x] Viewer/operator guards cover all Agent mutations and integration-settings writes
 - [x] `Idempotency-Key` replay behavior implemented, hashed at rest, and unit tested
 - [x] PostgreSQL persistence for idempotency records across Controller restarts
 - [x] Per-client rate limiting and `X-Request-ID` correlation headers with unit tests

@@ -1207,7 +1207,7 @@ func authRoles(tokens map[string]string, adminUser, adminPassword string) func(h
 				writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
 				return
 			}
-			if role == "operator" && strings.HasPrefix(r.URL.Path, "/api/v1/agents") {
+			if role == "operator" && (strings.HasPrefix(r.URL.Path, "/api/v1/agents") || (r.URL.Path == "/api/v1/settings" && r.Method != http.MethodGet && r.Method != http.MethodHead)) {
 				writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
 				return
 			}
