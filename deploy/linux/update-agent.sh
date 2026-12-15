@@ -3,7 +3,7 @@ set -eu
 
 [ "$(id -u)" = 0 ] || { echo 'Run as root.' >&2; exit 1; }
 SOURCE="${1:?Usage: update-agent.sh AGENT_BINARY_OR_URL [SHA256]}"
-EXPECTED="${2:-}"
+EXPECTED="$(printf '%s' "${2:-}" | tr '[:upper:]' '[:lower:]')"
 TARGET=/usr/local/bin/edgebridge-agent
 TMP="$(mktemp /tmp/edgebridge-agent.XXXXXX)"
 BACKUP="${TARGET}.bak.$(date +%Y%m%d%H%M%S)"
