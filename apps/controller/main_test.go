@@ -273,6 +273,24 @@ func TestRuntimeProvidersWriteAtomically(t *testing.T) {
 	}
 }
 
+func TestServerTunnelProviderRejectsPortCollision(t *testing.T) {
+	p := &fileServerTunnelProvider{dir: t.TempDir(), bind: "0.0.0.0", token: "token"}
+	first := Service{ID: "svc-a", InPort: 2200}
+	second := Service{ID: "svc-b", InPort: 2200}
+	if err := p.Ensure(first); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Ensure(second); err == nil || !strings.Contains(err.Error(), "already assigned") {
+		t.Fatalf("expected port collision, got %v", err)
+	}
+	if err := p.Remove(first); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Ensure(second); err != nil {
+		t.Fatalf("port was not released after removal: %v", err)
+	}
+}
+
 func TestACMETLSModeRequiresCertificateManager(t *testing.T) {
 	p := fileProxyProvider{dir: t.TempDir()}
 	err := p.Ensure(Service{ID: "svc-acme", Hostname: "tls.example.test", TLSMode: "acme", TargetIP: "192.0.2.10", TargetPort: 443}, "192.0.2.10:443")

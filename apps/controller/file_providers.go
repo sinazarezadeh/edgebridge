@@ -25,6 +25,7 @@ type fileServerTunnelProvider struct {
 	supervisor                                           *processSupervisor
 	mu                                                   sync.Mutex
 	routes                                               map[string]string
+	ports                                                map[int]string
 }
 
 func (p *fileServerTunnelProvider) Ensure(s Service) error {
@@ -43,7 +44,19 @@ func (p *fileServerTunnelProvider) Ensure(s Service) error {
 	if p.routes == nil {
 		p.routes = map[string]string{}
 	}
+	if p.ports == nil {
+		p.ports = map[int]string{}
+	}
+	if owner := p.ports[port]; owner != "" && owner != s.ID {
+		return fmt.Errorf("public port %d is already assigned to service %s", port, owner)
+	}
+	for oldPort, owner := range p.ports {
+		if owner == s.ID && oldPort != port {
+			delete(p.ports, oldPort)
+		}
+	}
 	p.routes[s.ID] = fmt.Sprintf("[server.services.%s]\ntoken = \"%s\"\nbind_addr = \"0.0.0.0:%d\"\n", safeName(s.ID), p.token, port)
+	p.ports[port] = s.ID
 	var b strings.Builder
 	transport := p.transport
 	if transport == "" {
@@ -81,6 +94,11 @@ func (p *fileServerTunnelProvider) Remove(s Service) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	delete(p.routes, s.ID)
+	for port, owner := range p.ports {
+		if owner == s.ID {
+			delete(p.ports, port)
+		}
+	}
 	return nil
 }
 
