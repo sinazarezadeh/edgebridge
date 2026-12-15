@@ -32,6 +32,12 @@ The Agent executes the action through `systemctl` on Linux or `sc.exe` on
 Windows and reports `Active` or `Failed` with an error message. Pending and
 reported actions are persisted by the Controller when PostgreSQL is enabled.
 
+For a separate Linux smoke test on a Proxmox LXC, a root operator on the
+Proxmox node can use `deploy/testing/linux-client-smoke.sh`. It borrows the
+existing Agent environment without printing credentials, observes the CT
+heartbeat/inventory through the Controller, and removes its temporary process
+and files on exit.
+
 ## Linux installation
 
 Run the installer as root with the Agent binary (or HTTPS URL), Controller
