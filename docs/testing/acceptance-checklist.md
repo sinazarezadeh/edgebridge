@@ -69,6 +69,7 @@ or runtime observation exists; `PENDING` must not be described as complete.
 - [ ] Reboot VPS and verify automatic tunnel recovery
 - [ ] Reboot Proxmox node and verify automatic tunnel recovery
 - [x] Controller container restart recovery: persisted service state, Rathole server and `mc.storekeeper21.ir:8096` verified
+- [x] Process supervisor start/duplicate/stop/reap recovery unit test
 - [x] Port collision allocator rejects duplicate public ports
 - [ ] Network interruption and reconciliation test
 
