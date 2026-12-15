@@ -10,12 +10,18 @@ API_TOKEN="${5:?missing API token}"
 REMOTE_ADDR="${6:?missing Rathole address}"
 RATHOLE_TOKEN="${7:?missing Rathole token}"
 NOISE_PUBLIC_KEY="${8:?missing Rathole Noise public key}"
+RATHOLE_SOURCE="${9:?missing Rathole binary or URL}"
 
 install -d -m 0700 /etc/edgebridge /var/lib/edgebridge
 case "$SOURCE" in
   http://*|https://*) curl -fsSL "$SOURCE" -o /usr/local/bin/edgebridge-agent ;;
   *) install -m 0755 "$SOURCE" /usr/local/bin/edgebridge-agent ;;
 esac
+case "$RATHOLE_SOURCE" in
+  http://*|https://*) curl -fsSL "$RATHOLE_SOURCE" -o /usr/local/bin/rathole ;;
+  *) install -m 0755 "$RATHOLE_SOURCE" /usr/local/bin/rathole ;;
+esac
+chmod 0755 /usr/local/bin/edgebridge-agent /usr/local/bin/rathole
 cat > /etc/edgebridge/agent.env <<EOF
 EDGE_CONTROLLER_URL=$CONTROLLER_URL
 EDGE_AGENT_ID=$AGENT_ID

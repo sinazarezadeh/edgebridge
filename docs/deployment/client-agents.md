@@ -27,7 +27,7 @@ identity, and Rathole parameters:
 ```sh
 sudo sh deploy/linux/install-agent.sh ./edgebridge-agent \
   https://edgebridge.example.com linux-01 linux-01 API_TOKEN \
-  203.0.113.10:2333 RATHOLE_TOKEN NOISE_SERVER_PUBLIC_KEY
+  203.0.113.10:2333 RATHOLE_TOKEN NOISE_SERVER_PUBLIC_KEY ./rathole
 ```
 
 The installer creates `/etc/edgebridge/agent.env`, installs the systemd unit,
@@ -44,7 +44,8 @@ Set-ExecutionPolicy Bypass -Scope Process
   -ControllerUrl https://edgebridge.example.com `
   -AgentId win-01 -NodeId win-01 -ApiToken API_TOKEN `
   -RatholeRemoteAddr 203.0.113.10:2333 `
-  -RatholeToken RATHOLE_TOKEN -NoisePublicKey NOISE_SERVER_PUBLIC_KEY
+  -RatholeToken RATHOLE_TOKEN -NoisePublicKey NOISE_SERVER_PUBLIC_KEY `
+  -RatholeSource .\rathole.exe
 ```
 
 The installer registers `EdgeBridgeAgent` as an automatic Windows service and
