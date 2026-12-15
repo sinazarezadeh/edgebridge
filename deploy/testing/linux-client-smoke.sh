@@ -45,7 +45,7 @@ pct exec "$CTID" -- sh -c "nohup env EDGE_CONTROLLER_URL='$EDGE_CONTROLLER_URL' 
 verified=0
 i=1
 while [ "$i" -le 30 ]; do
-  if curl -fsS -H "Authorization: Bearer $EDGE_API_TOKEN" "$EDGE_CONTROLLER_URL/api/v1/agents/$TEST_AGENT_ID" 2>/dev/null | grep -q "$TEST_AGENT_ID"; then
+  if curl -fsS -H "Authorization: Bearer $EDGE_API_TOKEN" "$EDGE_CONTROLLER_URL/api/v1/agents" 2>/dev/null | grep -q "$TEST_AGENT_ID"; then
     verified=1
     break
   fi
