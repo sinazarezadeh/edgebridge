@@ -40,6 +40,9 @@ The EdgeBridge button appears in the lower-right corner. For a remote
 Controller, pass its HTTPS URL to the Proxmox installer.
 
 The complete production checklist is in [the installation guide](docs/deployment/install.md).
+For an existing VPS checkout, run `git pull --ff-only` followed by
+`sudo sh deploy/vps/update.sh`; it rebuilds only the Controller and checks that
+Nginx stayed active.
 
 Tagged releases publish Linux Controller/Agent and Windows Agent binaries,
 installer scripts, documentation, and `SHA256SUMS` automatically through GitHub

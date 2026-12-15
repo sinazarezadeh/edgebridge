@@ -108,8 +108,14 @@ in Jobs and Audit Logs.
 
 ```sh
 git pull --ff-only
-docker compose -f deploy/compose/docker-compose.yml up -d --build
+sudo sh deploy/vps/update.sh
 ```
+
+The VPS updater rebuilds and replaces only the Controller container, verifies
+its health endpoint, and checks that an already-active Nginx service stayed
+active. PostgreSQL, the host web server, and unrelated containers are not
+restarted. Set `EDGE_VPS_ENV_FILE` when the secret environment file is outside
+the checkout.
 
 The Proxmox overlay can be re-applied after a PVE manager upgrade. To remove
 the overlay, run `deploy/proxmox/uninstall.sh`; this restores the installer
