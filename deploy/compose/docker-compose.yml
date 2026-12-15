@@ -31,13 +31,13 @@ services:
       EDGE_MTLS_CERT_FILE: ${EDGE_MTLS_CERT_FILE:-/etc/edgebridge/tls/server.crt}
       EDGE_MTLS_KEY_FILE: ${EDGE_MTLS_KEY_FILE:-/etc/edgebridge/tls/server.key}
       EDGE_MTLS_CA_FILE: ${EDGE_MTLS_CA_FILE:-/etc/edgebridge/tls/ca.crt}
-      EDGE_PUBLIC_IP: ${EDGE_PUBLIC_IP:-141.11.107.166}
-      RATHOLE_REMOTE_ADDR: ${RATHOLE_REMOTE_ADDR:-141.11.107.166:2333}
+      EDGE_PUBLIC_IP: ${EDGE_PUBLIC_IP:-}
+      RATHOLE_REMOTE_ADDR: ${RATHOLE_REMOTE_ADDR:-}
       RATHOLE_TOKEN: ${RATHOLE_TOKEN:-edgebridge-test-token}
       RATHOLE_BINARY: ${RATHOLE_BINARY:-/usr/local/bin/rathole}
       CLOUDFLARE_API_URL: ${CLOUDFLARE_API_URL:-https://api.cloudflare.com/client/v4}
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
-      CLOUDFLARE_ZONE_ID: ${CLOUDFLARE_ZONE_ID:-aaac48f67f0b3b4ca2cc6de3c4245d7a}
+      CLOUDFLARE_ZONE_ID: ${CLOUDFLARE_ZONE_ID:-}
       CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
     ports: ["8080:8080"]
     volumes: ["edgebridge_runtime:/app/runtime"]
