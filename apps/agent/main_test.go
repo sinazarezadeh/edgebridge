@@ -52,3 +52,12 @@ func TestDiscoverLocalServicesIsSafeWhenServiceManagerUnavailable(t *testing.T) 
 		return
 	}
 }
+
+func TestApplyHostServiceActionRejectsUnsupportedPlatformAndUnsafeNames(t *testing.T) {
+	if status, _ := applyHostServiceAction("proxmox", hostServiceAction{ServiceName: "sshd.service", Action: "restart"}); status != "Failed" {
+		t.Fatalf("expected unsupported platform failure, got %s", status)
+	}
+	if status, _ := applyHostServiceAction("linux", hostServiceAction{ServiceName: "../../etc", Action: "restart"}); status != "Failed" {
+		t.Fatalf("expected unsafe name failure, got %s", status)
+	}
+}

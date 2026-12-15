@@ -163,6 +163,37 @@ func TestRejectsUndefinedGuestNode(t *testing.T) {
 	}
 }
 
+func TestHostServiceActionLifecycle(t *testing.T) {
+	s := NewStore()
+	create := httptest.NewRequest("POST", "/api/v1/agents/linux-1/host-services/nginx.service/action", strings.NewReader(`{"action":"restart"}`))
+	cw := httptest.NewRecorder()
+	s.agentDetailHandler(cw, create)
+	if cw.Code != 202 || !strings.Contains(cw.Body.String(), `"status":"Pending"`) {
+		t.Fatalf("expected pending host action, got %d %s", cw.Code, cw.Body.String())
+	}
+	desired := httptest.NewRecorder()
+	s.agentDetailHandler(desired, httptest.NewRequest("GET", "/api/v1/agents/linux-1/desired-state", nil))
+	if desired.Code != 200 || !strings.Contains(desired.Body.String(), `"service_name":"nginx.service"`) {
+		t.Fatalf("expected host action in desired state, got %s", desired.Body.String())
+	}
+	report := httptest.NewRecorder()
+	s.agentDetailHandler(report, httptest.NewRequest("POST", "/api/v1/agents/linux-1/report", strings.NewReader(`{"host_service":"nginx.service","action":"restart","status":"Active"}`)))
+	if report.Code != 200 || !strings.Contains(report.Body.String(), `"status":"Active"`) {
+		t.Fatalf("expected host action report, got %d %s", report.Code, report.Body.String())
+	}
+	desired = httptest.NewRecorder()
+	s.agentDetailHandler(desired, httptest.NewRequest("GET", "/api/v1/agents/linux-1/desired-state", nil))
+	if strings.Contains(desired.Body.String(), `"service_name":"nginx.service"`) {
+		t.Fatalf("completed action should not remain pending: %s", desired.Body.String())
+	}
+}
+
+func TestHostServiceActionRejectsUnsafeInput(t *testing.T) {
+	if validHostServiceName("../../etc") || validHostServiceName("service name") {
+		t.Fatal("unsafe host service names must be rejected")
+	}
+}
+
 func TestAuthMiddleware(t *testing.T) {
 	h := auth("secret", "admin", "password")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
 	r := httptest.NewRequest("GET", "/api/v1/services", nil)

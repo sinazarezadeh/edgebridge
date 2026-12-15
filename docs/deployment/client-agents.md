@@ -16,11 +16,21 @@ Controller.
   guest and runs as the native `EdgeBridgeAgent` Windows service.
 
 For Linux and Windows, the current client release manages EdgeBridge routes and
-reports the local host as inventory. It does not yet execute arbitrary commands,
-perform operating-system service lifecycle actions, or install third-party
-applications on behalf of the Controller. Those actions require a separate,
-allow-listed lifecycle API and are intentionally outside the current release
-scope.
+reports the local host and its discovered services as inventory. The Controller
+can queue only `start`, `stop`, or `restart` for a service already present in
+that Agent's inventory; arbitrary commands and third-party application
+installation are not supported.
+
+The lifecycle endpoint is:
+
+```text
+POST /api/v1/agents/{agent_id}/host-services/{service_name}/action
+{"action":"restart"}
+```
+
+The Agent executes the action through `systemctl` on Linux or `sc.exe` on
+Windows and reports `Active` or `Failed` with an error message. Actions are
+runtime desired state and should be reissued after a Controller restart.
 
 ## Linux installation
 

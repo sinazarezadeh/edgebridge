@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
@@ -43,7 +44,8 @@ type hostService struct {
 }
 
 type desiredState struct {
-	Services []service `json:"services"`
+	Services    []service           `json:"services"`
+	HostActions []hostServiceAction `json:"host_actions"`
 }
 type service struct {
 	ID         string `json:"id"`
@@ -52,6 +54,11 @@ type service struct {
 	InPort     int    `json:"in_port"`
 	TunnelTLS  bool   `json:"tunnel_tls"`
 	Status     string `json:"status"`
+}
+type hostServiceAction struct {
+	ServiceName string `json:"service_name"`
+	Action      string `json:"action"`
+	Status      string `json:"status"`
 }
 type tunnelManager struct {
 	mu                                   sync.Mutex
@@ -135,6 +142,13 @@ func (m *tunnelManager) sync(controller, agentID string, client *http.Client) {
 		}
 		m.report(client, controller, s.ID, "Active", "")
 	}
+	for _, action := range state.HostActions {
+		if action.Status != "Pending" {
+			continue
+		}
+		status, message := applyHostServiceAction(strings.ToLower(strings.TrimSpace(os.Getenv("EDGE_CLIENT_PLATFORM"))), action)
+		m.reportHostService(client, controller, action, status, message)
+	}
 }
 func (m *tunnelManager) report(client *http.Client, controller, serviceID, status, message string) {
 	b, _ := json.Marshal(map[string]string{"service_id": serviceID, "status": status, "error": message})
@@ -146,6 +160,75 @@ func (m *tunnelManager) report(client *http.Client, controller, serviceID, statu
 	if resp, err := client.Do(req); err == nil {
 		resp.Body.Close()
 	}
+}
+func (m *tunnelManager) reportHostService(client *http.Client, controller string, action hostServiceAction, status, message string) {
+	b, _ := json.Marshal(map[string]string{"host_service": action.ServiceName, "action": action.Action, "status": status, "error": message})
+	req, _ := http.NewRequest(http.MethodPost, controller+"/api/v1/agents/"+url.PathEscape(os.Getenv("EDGE_AGENT_ID"))+"/report", bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	if m.apiToken != "" {
+		req.Header.Set("Authorization", "Bearer "+m.apiToken)
+	}
+	if resp, err := client.Do(req); err == nil {
+		resp.Body.Close()
+	}
+}
+
+func applyHostServiceAction(platform string, action hostServiceAction) (string, string) {
+	if action.Action != "start" && action.Action != "stop" && action.Action != "restart" {
+		return "Failed", "unsupported action"
+	}
+	if !validLocalServiceName(action.ServiceName) {
+		return "Failed", "invalid service name"
+	}
+	if platform != "linux" && platform != "windows" {
+		return "Failed", "host service lifecycle is supported only on linux and windows clients"
+	}
+	known := false
+	for _, svc := range discoverLocalServices(platform) {
+		if svc.Name == action.ServiceName {
+			known = true
+			break
+		}
+	}
+	if !known {
+		return "Failed", "service is not present in the reported host inventory"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	var cmd *exec.Cmd
+	if platform == "windows" {
+		if action.Action == "restart" {
+			if err := exec.CommandContext(ctx, "sc.exe", "stop", action.ServiceName).Run(); err != nil {
+				return "Failed", err.Error()
+			}
+			cmd = exec.CommandContext(ctx, "sc.exe", "start", action.ServiceName)
+		} else {
+			cmd = exec.CommandContext(ctx, "sc.exe", action.Action, action.ServiceName)
+		}
+	} else {
+		cmd = exec.CommandContext(ctx, "systemctl", action.Action, action.ServiceName)
+	}
+	if output, err := cmd.CombinedOutput(); err != nil {
+		message := strings.TrimSpace(string(output))
+		if message == "" {
+			message = err.Error()
+		}
+		return "Failed", message
+	}
+	return "Active", ""
+}
+
+func validLocalServiceName(name string) bool {
+	if name == "" || len(name) > 256 || strings.ContainsAny(name, "/\\\x00\r\n\t ") {
+		return false
+	}
+	for _, r := range name {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || strings.ContainsRune("@._:-", r) {
+			continue
+		}
+		return false
+	}
+	return true
 }
 func safeName(s string) string {
 	var b strings.Builder

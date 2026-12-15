@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,6 +52,26 @@ type Service struct {
 	CreatedAt     time.Time     `json:"created_at"`
 	UpdatedAt     time.Time     `json:"updated_at"`
 }
+
+func hostActionKey(agentID, serviceName string) string { return agentID + "\x00" + serviceName }
+
+func validHostServiceName(name string) bool {
+	if name == "" || len(name) > 256 || strings.ContainsAny(name, "/\\\x00\r\n\t ") {
+		return false
+	}
+	for _, r := range name {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || strings.ContainsRune("@._:-", r) {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func validHostServiceAction(action string) bool {
+	return action == "start" || action == "stop" || action == "restart"
+}
+
 type Agent struct {
 	ID            string    `json:"id"`
 	NodeID        string    `json:"node_id"`
@@ -91,6 +112,7 @@ type Store struct {
 	audits         []AuditLog
 	certificates   map[string]Certificate
 	certificateDir string
+	hostActions    map[string]HostServiceAction
 }
 
 func (s *Store) audit(action, resourceType, resourceID string, metadata map[string]any) {
@@ -165,7 +187,7 @@ func (s *Store) inventoryHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func NewStore() *Store {
-	return &Store{services: map[string]Service{}, agents: map[string]Agent{}, jobs: map[string]Job{}, certificates: map[string]Certificate{}, provisioner: noopPipeline{}}
+	return &Store{services: map[string]Service{}, agents: map[string]Agent{}, jobs: map[string]Job{}, certificates: map[string]Certificate{}, hostActions: map[string]HostServiceAction{}, provisioner: noopPipeline{}}
 }
 func (s *Store) id() string {
 	s.Lock()
@@ -836,6 +858,27 @@ func (s *Store) agentDetailHandler(w http.ResponseWriter, r *http.Request) {
 	if len(parts) > 1 {
 		action = parts[1]
 	}
+	if action == "host-services" && r.Method == http.MethodPost && len(parts) == 4 && parts[3] == "action" {
+		serviceName, err := url.PathUnescape(parts[2])
+		if err != nil || !validHostServiceName(serviceName) {
+			writeJSON(w, 400, map[string]string{"error": "invalid_host_service"})
+			return
+		}
+		var in struct {
+			Action string `json:"action"`
+		}
+		if decode(r, &in) != nil || !validHostServiceAction(in.Action) {
+			writeJSON(w, 400, map[string]string{"error": "invalid_host_service_action"})
+			return
+		}
+		item := HostServiceAction{AgentID: agentID, ServiceName: serviceName, Action: in.Action, Status: "Pending", UpdatedAt: time.Now().UTC()}
+		s.Lock()
+		s.hostActions[hostActionKey(agentID, serviceName)] = item
+		s.Unlock()
+		s.audit("agent.host_service_action", "host_service", agentID+"/"+serviceName, map[string]any{"action": in.Action})
+		writeJSON(w, http.StatusAccepted, item)
+		return
+	}
 	if action == "desired-state" && r.Method == http.MethodGet {
 		var services []Service
 		if s.repo != nil {
@@ -847,17 +890,50 @@ func (s *Store) agentDetailHandler(w http.ResponseWriter, r *http.Request) {
 			}
 			s.RUnlock()
 		}
-		writeJSON(w, 200, map[string]any{"agent_id": agentID, "generated_at": time.Now().UTC(), "services": services})
+		hostActions := []HostServiceAction{}
+		s.RLock()
+		for _, x := range s.hostActions {
+			if x.AgentID == agentID && x.Status == "Pending" {
+				hostActions = append(hostActions, x)
+			}
+		}
+		s.RUnlock()
+		writeJSON(w, 200, map[string]any{"agent_id": agentID, "generated_at": time.Now().UTC(), "services": services, "host_actions": hostActions})
 		return
 	}
 	if action == "report" && r.Method == http.MethodPost {
 		var in struct {
-			ServiceID string        `json:"service_id"`
-			Status    ServiceStatus `json:"status"`
-			Error     string        `json:"error"`
+			ServiceID   string        `json:"service_id"`
+			HostService string        `json:"host_service"`
+			Action      string        `json:"action"`
+			Status      ServiceStatus `json:"status"`
+			Error       string        `json:"error"`
 		}
-		if decode(r, &in) != nil || in.ServiceID == "" {
+		if decode(r, &in) != nil || (in.ServiceID == "" && in.HostService == "") {
 			writeJSON(w, 400, map[string]string{"error": "service_id_required"})
+			return
+		}
+		if in.HostService != "" {
+			if !validHostServiceName(in.HostService) || !validHostServiceAction(in.Action) || (in.Status != Active && in.Status != Failed) {
+				writeJSON(w, 400, map[string]string{"error": "invalid_host_service_report"})
+				return
+			}
+			key := hostActionKey(agentID, in.HostService)
+			s.Lock()
+			item, ok := s.hostActions[key]
+			if !ok {
+				s.Unlock()
+				writeJSON(w, 404, map[string]string{"error": "host_service_action_not_found"})
+				return
+			}
+			item.Action = in.Action
+			item.Status = string(in.Status)
+			item.Error = in.Error
+			item.UpdatedAt = time.Now().UTC()
+			s.hostActions[key] = item
+			s.Unlock()
+			s.audit("agent.host_service_report", "host_service", agentID+"/"+in.HostService, map[string]any{"action": in.Action, "status": in.Status, "error": in.Error})
+			writeJSON(w, 200, item)
 			return
 		}
 		var svc Service

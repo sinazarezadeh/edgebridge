@@ -55,6 +55,16 @@ paths:
     get: {summary: Get desired service state for an Agent, parameters: [{in: path, name: id, required: true, schema: {type: string}}], responses: {'200': {description: OK}}}
   /agents/{id}/report:
     post: {summary: Report Agent service state, parameters: [{in: path, name: id, required: true, schema: {type: string}}], responses: {'200': {description: OK}}}
+  /agents/{id}/host-services/{name}/action:
+    post:
+      summary: Queue an allow-listed lifecycle action for a Linux or Windows host service
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string}}
+        - {in: path, name: name, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/HostServiceActionInput'}}}
+      responses: {'202': {description: Queued}, '400': {description: Invalid or unsafe service/action}}
   /inventory:
     get: {summary: Read Proxmox node and guest inventory, responses: {'200': {description: OK}, '503': {description: Proxmox not configured}}}
   /jobs:
@@ -113,6 +123,11 @@ components:
         platform: {type: string, enum: [proxmox, linux, windows], default: proxmox}
         version: {type: string}
         inventory: {type: array, items: {type: object}}
+    HostServiceActionInput:
+      type: object
+      required: [action]
+      properties:
+        action: {type: string, enum: [start, stop, restart]}
     ServiceInput:
       type: object
       required: [name, hostname, target_port]

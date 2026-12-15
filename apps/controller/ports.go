@@ -1,5 +1,7 @@
 package main
 
+import "time"
+
 // External integrations are deliberately expressed as small ports. Concrete
 // Proxmox, Cloudflare, Rathole and Caddy adapters can be added without making
 // the service lifecycle depend on a vendor SDK.
@@ -31,6 +33,15 @@ type HostService struct {
 	DisplayName string `json:"display_name,omitempty"`
 	Status      string `json:"status"`
 	Startup     string `json:"startup,omitempty"`
+}
+
+type HostServiceAction struct {
+	AgentID     string    `json:"agent_id"`
+	ServiceName string    `json:"service_name"`
+	Action      string    `json:"action"`
+	Status      string    `json:"status"`
+	Error       string    `json:"error,omitempty"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 type DNSProvider interface {
