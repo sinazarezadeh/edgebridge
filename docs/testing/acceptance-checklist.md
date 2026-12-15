@@ -26,7 +26,8 @@ or runtime observation exists; `PENDING` must not be described as complete.
 - [x] Service editor exposes routing, public/guest ports and public/tunnel TLS settings
 - [x] Custom certificate API validates matching PEM/key pairs and keeps private keys out of responses
 - [ ] Full RBAC authorization matrix tested for every mutating endpoint
-- [ ] Idempotency-Key behavior implemented and tested for create/publish/delete
+- [x] Process-local `Idempotency-Key` replay behavior implemented and unit tested
+- [ ] Persistent idempotency records across Controller restarts
 - [x] Per-client rate limiting and `X-Request-ID` correlation headers with unit tests
 - [ ] Encrypted-at-rest secret storage with key rotation
 

@@ -272,6 +272,26 @@ func TestRequestControlsAddsCorrelationIDAndLimitsClients(t *testing.T) {
 	}
 }
 
+func TestIdempotencyReplaysMutationResponse(t *testing.T) {
+	calls := 0
+	h := idempotency(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		writeJSON(w, http.StatusCreated, map[string]int{"calls": calls})
+	}))
+	for i := 0; i < 2; i++ {
+		r := httptest.NewRequest("POST", "/api/v1/services", nil)
+		r.Header.Set("Idempotency-Key", "same-request")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusCreated || w.Body.String() != `{"calls":1}`+"\n" {
+			t.Fatalf("unexpected replay %d: %d %s", i, w.Code, w.Body.String())
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("mutation executed %d times", calls)
+	}
+}
+
 func TestAuditLogRecordsEvents(t *testing.T) {
 	s := NewStore()
 	s.audit("service.created", "service", "svc-1", map[string]any{"hostname": "demo.example.com"})

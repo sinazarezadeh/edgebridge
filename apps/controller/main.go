@@ -8,6 +8,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -1060,6 +1061,55 @@ type rateLimiter struct {
 	window  time.Duration
 }
 
+type cachedResponse struct {
+	status  int
+	headers http.Header
+	body    []byte
+}
+
+type idempotencyStore struct {
+	mu    sync.Mutex
+	items map[string]cachedResponse
+}
+
+func idempotency(next http.Handler) http.Handler {
+	store := &idempotencyStore{items: map[string]cachedResponse{}}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+		if key == "" || (r.Method != http.MethodPost && r.Method != http.MethodPut && r.Method != http.MethodDelete) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		cacheKey := r.Header.Get("Authorization") + "\x00" + r.Method + "\x00" + r.URL.RequestURI() + "\x00" + key
+		store.mu.Lock()
+		if cached, ok := store.items[cacheKey]; ok {
+			store.mu.Unlock()
+			replayResponse(w, cached)
+			return
+		}
+		store.mu.Unlock()
+		recorder := httptest.NewRecorder()
+		next.ServeHTTP(recorder, r)
+		if recorder.Code < 500 {
+			cached := cachedResponse{status: recorder.Code, headers: recorder.Header().Clone(), body: append([]byte(nil), recorder.Body.Bytes()...)}
+			store.mu.Lock()
+			store.items[cacheKey] = cached
+			store.mu.Unlock()
+		}
+		replayResponse(w, cachedResponse{status: recorder.Code, headers: recorder.Header(), body: recorder.Body.Bytes()})
+	})
+}
+
+func replayResponse(w http.ResponseWriter, cached cachedResponse) {
+	for key, values := range cached.headers {
+		for _, value := range values {
+			w.Header().Add(key, value)
+		}
+	}
+	w.WriteHeader(cached.status)
+	_, _ = w.Write(cached.body)
+}
+
 func newRateLimiter(limit int, window time.Duration) *rateLimiter {
 	return &rateLimiter{clients: map[string]rateWindow{}, limit: limit, window: window}
 }
@@ -1272,7 +1322,7 @@ func main() {
 	}
 	tokens["operator"] = os.Getenv("EDGE_OPERATOR_TOKEN")
 	tokens["viewer"] = os.Getenv("EDGE_VIEWER_TOKEN")
-	handler := requestControls(cors(authRoles(tokens, adminUser, adminPassword)(mux)))
+	handler := requestControls(idempotency(cors(authRoles(tokens, adminUser, adminPassword)(mux))))
 	server := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	certFile, keyFile := os.Getenv("EDGE_TLS_CERT_FILE"), os.Getenv("EDGE_TLS_KEY_FILE")
 	mtlsAddr := os.Getenv("EDGE_MTLS_ADDR")
