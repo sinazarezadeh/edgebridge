@@ -9,6 +9,7 @@ or runtime observation exists; `PENDING` must not be described as complete.
 - [x] Race/vet/build workflow exists in `.github/workflows/ci.yml`
 - [x] Frontend production build: `apps/web/npm run build`
 - [x] Controller and Agent build for `GOAMD64=v1`
+- [x] Agent cross-build for Windows amd64 and local-host inventory unit test
 - [x] MIT license, install scripts and GitHub repository are present
 - [x] Docker Compose VPS deployment and PostgreSQL healthcheck are present
 
@@ -38,6 +39,10 @@ or runtime observation exists; `PENDING` must not be described as complete.
 - [x] Agent-to-Controller HTTPS endpoint verified from the Proxmox node
 - [x] Agent systemd restart recovery is defined
 - [x] Proxmox panel bridge installer is reversible
+- [x] Connected Clients view reports platform, heartbeat, status and inventory
+- [x] Linux and Windows Agent installers include the Rathole binary input
+- [ ] Live Linux client installation and service-route test on a separate host
+- [ ] Live Windows client installation and service-route test on a separate host
 - [ ] QEMU VM end-to-end publish test on a real VM
 - [ ] Agent mTLS enrollment/renewal test through the deployed Controller
 - [ ] Multi-node inventory and failover test
@@ -80,7 +85,7 @@ or runtime observation exists; `PENDING` must not be described as complete.
 - [ ] Browser matrix: Chrome, Edge and mobile viewport
 - [ ] Accessibility keyboard/focus pass
 - [ ] Visual regression screenshots at desktop/tablet/mobile widths
-- [ ] Jobs and Audit Logs have dedicated UI views
+- [x] Jobs and Audit Logs have dedicated UI views
 
 ## Release decision
 
