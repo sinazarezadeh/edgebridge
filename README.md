@@ -49,6 +49,10 @@ installer scripts, documentation, and `SHA256SUMS` automatically through GitHub
 Actions. Download the matching release archive from the repository's Releases
 page instead of building binaries manually.
 
+GitHub Actions is not required: the same release path is also defined for
+GitLab CI in [.gitlab-ci.yml](.gitlab-ci.yml), with setup instructions in the
+[GitLab release guide](docs/deployment/gitlab-release.md).
+
 ## Run locally
 
 ```powershell

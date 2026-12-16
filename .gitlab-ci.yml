@@ -1,0 +1,70 @@
+stages:
+  - verify
+  - package
+  - release
+
+variables:
+  GO_VERSION: "1.22"
+  GOAMD64: "v1"
+
+go-verify:
+  stage: verify
+  image: golang:1.22-bookworm
+  script:
+    - go test -race ./...
+    - go vet ./...
+
+frontend-verify:
+  stage: verify
+  image: node:22-bookworm
+  script:
+    - cd apps/web
+    - npm ci --no-audit --no-fund
+    - npm run build
+
+package-release:
+  stage: package
+  image: golang:1.22-bookworm
+  rules:
+    - if: '$CI_COMMIT_TAG'
+  script:
+    - apt-get update -qq
+    - apt-get install -y --no-install-recommends zip ca-certificates
+    - mkdir -p dist/edgebridge-${CI_COMMIT_TAG}
+    - GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o dist/edgebridge-${CI_COMMIT_TAG}/edgebridge-controller-linux-amd64 ./apps/controller
+    - GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o dist/edgebridge-${CI_COMMIT_TAG}/edgebridge-agent-linux-amd64 ./apps/agent
+    - GOOS=windows GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o dist/edgebridge-${CI_COMMIT_TAG}/edgebridge-agent-windows-amd64.exe ./apps/agent
+    - cp -r deploy docs README.md LICENSE dist/edgebridge-${CI_COMMIT_TAG}/
+    - tar -C dist -czf dist/edgebridge-${CI_COMMIT_TAG}-linux-amd64.tar.gz edgebridge-${CI_COMMIT_TAG}
+    - cd dist && zip -qr edgebridge-${CI_COMMIT_TAG}-windows-amd64.zip edgebridge-${CI_COMMIT_TAG}
+    - sha256sum dist/*.tar.gz dist/*.zip > dist/SHA256SUMS
+    - printf 'PACKAGE_JOB_ID=%s\n' "$CI_JOB_ID" > dist/release.env
+  artifacts:
+    expire_in: never
+    reports:
+      dotenv: dist/release.env
+    paths:
+      - dist/
+
+gitlab-release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  needs:
+    - job: package-release
+      artifacts: true
+  rules:
+    - if: '$CI_COMMIT_TAG'
+  script:
+    - echo "Publishing EdgeBridge ${CI_COMMIT_TAG} to GitLab Release"
+  release:
+    tag_name: '$CI_COMMIT_TAG'
+    name: 'EdgeBridge $CI_COMMIT_TAG'
+    description: 'Installers, binaries, documentation and SHA256SUMS for EdgeBridge.'
+    assets:
+      links:
+        - name: Linux amd64 bundle
+          url: '$CI_PROJECT_URL/-/jobs/$PACKAGE_JOB_ID/artifacts/raw/dist/edgebridge-$CI_COMMIT_TAG-linux-amd64.tar.gz'
+        - name: Windows amd64 bundle
+          url: '$CI_PROJECT_URL/-/jobs/$PACKAGE_JOB_ID/artifacts/raw/dist/edgebridge-$CI_COMMIT_TAG-windows-amd64.zip'
+        - name: SHA256SUMS
+          url: '$CI_PROJECT_URL/-/jobs/$PACKAGE_JOB_ID/artifacts/raw/dist/SHA256SUMS'
