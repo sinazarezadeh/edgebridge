@@ -117,6 +117,10 @@ active. PostgreSQL, the host web server, and unrelated containers are not
 restarted. Set `EDGE_VPS_ENV_FILE` when the secret environment file is outside
 the checkout.
 
+Release assets are served by the Controller from `/releases/` and stored on the
+VPS at `/opt/edgebridge/releases`. Keep this directory read-only to the
+Controller and upload only versioned, checksum-verified artifacts.
+
 The Proxmox overlay can be re-applied after a PVE manager upgrade. To remove
 the overlay, run `deploy/proxmox/uninstall.sh`; this restores the installer
 backup when present.

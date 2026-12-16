@@ -1331,6 +1331,7 @@ func main() {
 	mux.HandleFunc("/api/v1/settings/", settingsHandler)
 	mux.HandleFunc("/api/v1/auth/login", loginHandler(apiToken, adminUser, adminPassword))
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
+	mux.Handle("/releases/", http.StripPrefix("/releases/", http.FileServer(http.Dir("releases"))))
 	webRoot := "apps/web/dist"
 	if _, err := os.Stat(webRoot); err != nil {
 		// Docker copies the production build into public; local go run uses dist

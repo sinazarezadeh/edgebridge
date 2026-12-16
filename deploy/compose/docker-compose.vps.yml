@@ -48,7 +48,7 @@ services:
       CLOUDFLARE_PROXIED: ${CLOUDFLARE_PROXIED:-false}
       ACME_EMAIL: ${ACME_EMAIL:-}
     network_mode: host
-    volumes: ["/opt/edgebridge/runtime:/app/runtime", "/opt/edgebridge/tls:/etc/edgebridge/tls:ro"]
+    volumes: ["/opt/edgebridge/runtime:/app/runtime", "/opt/edgebridge/tls:/etc/edgebridge/tls:ro", "/opt/edgebridge/releases:/app/releases:ro"]
     depends_on:
       postgres:
         condition: service_healthy
